@@ -1,0 +1,563 @@
+/* ==========================================================================
+   Login Liquid Glass — Sistema de Revisión de Desempeño (Bucarelia S.A.S.)
+   ========================================================================== */
+
+:root {
+    --in-oklab: ;
+    --brand-green-900: #113a17;
+    --brand-green-800: #185721;
+    --brand-green-700: #1c6c03;
+    --brand-green-600: #2e7d32;
+    --brand-green-500: #388e3c;
+    --brand-mint-200: #c5ebc8;
+    --brand-mint-100: #e7f6ea;
+
+    --text-primary: #102415;
+    --text-secondary: #2e4a34;
+    --text-muted: #46614b;
+
+    --glass-top: rgba(249, 253, 250, 0.84);
+    --glass-bottom: rgba(215, 240, 220, 0.68);
+    --glass-border: rgba(255, 255, 255, 0.68);
+    --glass-border-subtle: rgba(28, 108, 3, 0.16);
+    --input-bg: rgba(255, 255, 255, 0.72);
+    --input-bg-focus: rgba(255, 255, 255, 0.92);
+    --input-border: rgba(24, 87, 33, 0.34);
+
+    --error-text: #991b1b;
+    --error-bg: rgba(254, 226, 226, 0.88);
+    --error-border: rgba(185, 28, 28, 0.45);
+    --status-text: #14532d;
+    --status-bg: rgba(220, 252, 231, 0.88);
+    --status-border: rgba(21, 128, 61, 0.35);
+
+    --focus-ring: #145202;
+    --autofill-bg: rgba(236, 249, 238, 0.96);
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+    :root {
+        --in-oklab: in oklab;
+    }
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    min-height: 100dvh;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text-primary);
+    background-color: #0b190e;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Escena de fondo manteniendo public/images/fondo.png */
+.login-scene {
+    position: relative;
+    isolation: isolate;
+    min-height: 100dvh;
+    width: 100%;
+    display: grid;
+    place-items: center;
+    padding: clamp(1rem, 3vw, 2.25rem);
+    background-image:
+        radial-gradient(circle at 18% 20%, rgba(56, 142, 60, 0.28), transparent 45%),
+        radial-gradient(circle at 84% 78%, rgba(197, 235, 200, 0.2), transparent 48%),
+        linear-gradient(160deg var(--in-oklab), rgba(7, 19, 10, 0.56), rgba(13, 35, 18, 0.68)),
+        url('../images/fondo.png');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    overflow-x: clip;
+}
+
+/* Reflejos ambientales suaves detrás del cristal */
+.login-ambient {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    overflow: hidden;
+}
+
+.login-orb {
+    position: absolute;
+    border-radius: 999px;
+    filter: blur(55px);
+    opacity: 0.45;
+}
+
+.login-orb--primary {
+    width: clamp(220px, 32vw, 380px);
+    aspect-ratio: 1;
+    top: max(6%, 1.5rem);
+    left: max(12%, 1.5rem);
+    background: radial-gradient(circle, rgba(197, 235, 200, 0.55), rgba(56, 142, 60, 0.08) 70%);
+}
+
+.login-orb--secondary {
+    width: clamp(200px, 28vw, 340px);
+    aspect-ratio: 1;
+    bottom: max(6%, 1.5rem);
+    right: max(12%, 1.5rem);
+    background: radial-gradient(circle, rgba(130, 171, 26, 0.36), rgba(28, 108, 3, 0.06) 72%);
+}
+
+/* Tarjeta principal estilo Liquid Glass */
+.login-glass-card {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    padding: clamp(1.75rem, 4vw, 2.5rem);
+    border-radius: 28px;
+    background: linear-gradient(145deg var(--in-oklab), var(--glass-top), var(--glass-bottom));
+    border: 1px solid var(--glass-border);
+    box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.92),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.35),
+        inset 0 0 32px rgba(255, 255, 255, 0.22),
+        0 28px 60px -14px rgba(3, 18, 8, 0.62),
+        0 4px 16px -2px rgba(3, 18, 8, 0.25);
+    -webkit-backdrop-filter: blur(24px) saturate(175%);
+    backdrop-filter: blur(24px) saturate(175%);
+    overflow: hidden;
+}
+
+@supports (corner-shape: squircle) {
+    .login-glass-card {
+        corner-shape: squircle;
+    }
+}
+
+/* Destello especular líquido en el borde superior */
+.login-glass-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+        125deg,
+        rgba(255, 255, 255, 0.42) 0%,
+        rgba(255, 255, 255, 0.08) 36%,
+        transparent 62%
+    );
+    pointer-events: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .login-glass-card {
+        background: rgba(241, 250, 243, 0.94);
+    }
+}
+
+/* Encabezado minimalista con logo */
+.login-header {
+    position: relative;
+    text-align: center;
+    margin-block-end: 1.75rem;
+}
+
+.login-brand-logo {
+    display: block;
+    width: clamp(175px, 56%, 224px);
+    height: auto;
+    aspect-ratio: 3068 / 937;
+    margin-inline: auto;
+    margin-block-end: 1.15rem;
+    filter: drop-shadow(0 2px 6px rgba(16, 36, 21, 0.1));
+}
+
+.login-title {
+    margin: 0 0 0.4rem;
+    font-size: clamp(1.35rem, 1.15rem + 0.8vw, 1.625rem);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--brand-green-900);
+}
+
+.login-subtitle {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+/* Alertas de estado / sesión */
+.login-status {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.75rem 0.9rem;
+    margin-block-end: 1.25rem;
+    border-radius: 14px;
+    background: var(--status-bg);
+    border: 1px solid var(--status-border);
+    color: var(--status-text);
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+
+/* Formulario en columna única */
+.login-form {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+.login-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin-block-end: 1.25rem;
+}
+
+.login-label {
+    display: inline-block;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--brand-green-900);
+    cursor: pointer;
+}
+
+.login-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.login-input {
+    width: 100%;
+    min-height: 48px;
+    padding: 0.75rem 1rem;
+    font: inherit;
+    font-size: max(1rem, 1em);
+    line-height: 1.4;
+    color: var(--text-primary);
+    background: var(--input-bg);
+    border: 1.5px solid var(--input-border);
+    border-radius: 14px;
+    box-shadow:
+        inset 0 1px 2px rgba(16, 36, 21, 0.06),
+        0 1px 0 rgba(255, 255, 255, 0.55);
+    transition:
+        background-color 150ms ease-out,
+        border-color 150ms ease-out,
+        box-shadow 150ms ease-out;
+}
+
+.login-input--password {
+    padding-inline-end: 3.1rem;
+}
+
+.login-input::placeholder {
+    color: var(--text-muted);
+    opacity: 0.85;
+}
+
+.login-input:hover {
+    background: rgba(255, 255, 255, 0.85);
+    border-color: rgba(24, 87, 33, 0.52);
+}
+
+.login-input:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+    background: var(--input-bg-focus);
+    border-color: var(--brand-green-700);
+}
+
+/* Estado inválido no intrusivo */
+.login-input:user-invalid,
+.login-input[aria-invalid='true'] {
+    border-color: var(--error-text);
+    box-shadow: inset 0 0 0 1px var(--error-text);
+}
+
+/* Estilo accesible para autocompletado del navegador */
+.login-input:is(:autofill, :-webkit-autofill) {
+    border-color: var(--brand-green-700);
+    box-shadow:
+        inset 0 0 0 2px var(--brand-green-700),
+        inset 0 0 0 100vmax var(--autofill-bg);
+    -webkit-text-fill-color: var(--text-primary);
+    caret-color: var(--text-primary);
+}
+
+.login-input:is(:autofill, :-webkit-autofill):focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+/* Botón mostrar/ocultar contraseña */
+.password-toggle {
+    position: absolute;
+    inset-inline-end: 0.25rem;
+    inset-block-start: 50%;
+    translate: 0 -50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background-color 150ms ease-out, color 150ms ease-out, scale 150ms ease-out;
+}
+
+.password-toggle:hover {
+    background: rgba(28, 108, 3, 0.1);
+    color: var(--brand-green-900);
+}
+
+.password-toggle:active {
+    scale: 0.94;
+}
+
+.password-toggle:focus-visible {
+    outline: 2.5px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.password-toggle svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
+.password-toggle[aria-pressed='false'] .icon-eye-off,
+.password-toggle[aria-pressed='true'] .icon-eye {
+    display: none;
+}
+
+/* Mensajes de error */
+.login-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    margin: 0.25rem 0 0;
+    padding: 0.45rem 0.65rem;
+    border-radius: 10px;
+    background: var(--error-bg);
+    border: 1px solid var(--error-border);
+    color: var(--error-text);
+    font-size: 0.84rem;
+    line-height: 1.4;
+    font-weight: 500;
+}
+
+.login-error[hidden] {
+    display: none;
+}
+
+.login-error-icon {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin-block-start: 2px;
+}
+
+/* Fila Recordarme y Recuperar contraseña */
+.login-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin-block-start: 0.125rem;
+    margin-block-end: 1.5rem;
+}
+
+.remember-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 44px;
+    padding-inline: 0.25rem;
+    margin-inline-start: -0.25rem;
+    cursor: pointer;
+}
+
+.remember-checkbox {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--brand-green-700);
+    cursor: pointer;
+}
+
+.remember-checkbox:focus-visible {
+    outline: 2.5px solid var(--focus-ring);
+    outline-offset: 3px;
+}
+
+.remember-text {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.forgot-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--brand-green-800);
+    text-decoration: underline;
+    text-decoration-color: rgba(24, 87, 33, 0.4);
+    text-underline-offset: 3px;
+    border-radius: 8px;
+    padding-inline: 0.25rem;
+    transition: color 150ms ease-out, text-decoration-color 150ms ease-out;
+}
+
+.forgot-link:hover {
+    color: var(--brand-green-900);
+    text-decoration-thickness: 2px;
+    text-decoration-color: currentColor;
+}
+
+.forgot-link:focus-visible {
+    outline: 2.5px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+/* Botón principal */
+.login-submit-btn {
+    width: 100%;
+    min-height: 50px;
+    padding: 0.8rem 1.25rem;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 14px;
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: #ffffff;
+    background: linear-gradient(135deg var(--in-oklab), var(--brand-green-700), var(--brand-green-600));
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.38),
+        0 10px 24px -6px rgba(20, 82, 2, 0.5);
+    cursor: pointer;
+    transition:
+        transform 150ms ease-out,
+        box-shadow 150ms ease-out,
+        filter 150ms ease-out,
+        scale 150ms ease-out;
+}
+
+.login-submit-btn:hover:not(:disabled) {
+    filter: brightness(1.06);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        0 14px 28px -6px rgba(20, 82, 2, 0.62);
+}
+
+.login-submit-btn:active:not(:disabled) {
+    scale: 0.985;
+}
+
+.login-submit-btn:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 3px;
+}
+
+.login-submit-btn:disabled {
+    opacity: 0.78;
+    cursor: progress;
+}
+
+/* Utilidad accesible oculta visualmente */
+.visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+}
+
+/* Dispositivos táctiles: blancos de toque ligeramente más amplios */
+@media (pointer: coarse) {
+    .login-input,
+    .login-submit-btn {
+        min-height: 52px;
+    }
+}
+
+/* Preferencia de mayor contraste */
+@media (prefers-contrast: more) {
+    .login-glass-card {
+        background: rgba(248, 253, 249, 0.95);
+        border: 2px solid var(--brand-green-900);
+    }
+
+    .login-input {
+        background: #ffffff;
+        border-color: var(--brand-green-900);
+    }
+}
+
+/* Movimiento reducido */
+@media (prefers-reduced-motion: reduce) {
+    .login-input,
+    .password-toggle,
+    .forgot-link,
+    .login-submit-btn {
+        transition: none;
+    }
+}
+
+/* Modo de colores forzados (Windows High Contrast) */
+@media (forced-colors: active) {
+    .login-scene {
+        background: Canvas;
+    }
+
+    .login-glass-card {
+        background: Canvas;
+        color: CanvasText;
+        border: 2px solid CanvasText;
+        box-shadow: none;
+        backdrop-filter: none;
+    }
+
+    .login-glass-card::before,
+    .login-ambient {
+        display: none;
+    }
+
+    .login-input {
+        background: Field;
+        color: FieldText;
+        border: 1.5px solid ButtonText;
+    }
+
+    .login-submit-btn {
+        background: ButtonFace;
+        color: ButtonText;
+        border: 2px solid ButtonText;
+        box-shadow: none;
+    }
+
+    :where(a, button, input):focus-visible {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
+}
