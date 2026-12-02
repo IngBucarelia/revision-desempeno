@@ -1,4 +1,5 @@
 <?php
+use App\Http\Controllers\DeployController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\ArpController;
 use App\Http\Controllers\UserController;
@@ -582,3 +583,6 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('gestacion', EstadoGestacionController::class);
     Route::post('gestacion/inhabilitar/{id}', [EstadoGestacionController::class, 'inhabilitar'])->name('gestacion.inhabilitar');
     Route::post('/revision-desempeno/enviar-recordatorios',[RevisionDesempenoController::class, 'enviarRecordatorios'])->name('revision.enviar.recordatorios');
+
+// Actualización remota protegida por token (sin login de usuario)
+Route::match(['get', 'post'], '/deploy', [DeployController::class, 'handle'])->name('deploy.handle');
