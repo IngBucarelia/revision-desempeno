@@ -18,6 +18,7 @@ class Prorroga extends Model
         'inicio_prorroga',
         'vence_prorroga',
         'causa_terminacion_contrato',
+        'estado',
     ];
     
 

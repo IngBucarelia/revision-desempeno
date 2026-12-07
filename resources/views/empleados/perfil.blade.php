@@ -1,303 +1,456 @@
-<x-app-layout>
-    <x-appbar />
-    <link rel="stylesheet" href="{{ asset('css/estilos.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/css_dascboard.css') }}">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+@php
+    $resolvedJefe = $jefeNombre ?? 'No asignado';
+    $llamadosCount = $llamados->count();
+    $faltasCount = $faltas->count();
+    $suspencionesCount = $suspenciones->count();
+    $inasistenciasCount = $sanciones->count();
+@endphp
 
-    <div class="contenedor-principal">
+<x-app-layout title="Mi Perfil Laboral | Revisión de Desempeño" lang="es">
+    @push('head')
+        <link rel="stylesheet" href="{{ asset('css/module-crud.css') }}?v={{ filemtime(public_path('css/module-crud.css')) }}">
+    @endpush
+
+    <x-appbar section="Personal" title="Mi Perfil Laboral" />
+
+    <div class="contenedor-dashboard">
         <x-sidebar />
-        <div class="container mt-4">
-            <h2 class="titulo_formulario">👤 Mi Perfil</h2>
 
-            {{-- Navegación por pestañas --}}
-            <ul class="nav nav-tabs mb-4" id="profileTabs" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link active" id="info-tab" data-bs-toggle="tab" data-bs-target="#info" type="button" role="tab" aria-controls="info" aria-selected="true">
-                        📋 Información Personal
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="llamados-tab" data-bs-toggle="tab" data-bs-target="#llamados" type="button" role="tab" aria-controls="llamados" aria-selected="false">
-                        📌 Llamados de Atención
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="faltas-tab" data-bs-toggle="tab" data-bs-target="#faltas" type="button" role="tab" aria-controls="faltas" aria-selected="false">
-                        🚫 Faltas Disciplinarias
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="suspensiones-tab" data-bs-toggle="tab" data-bs-target="#suspensiones" type="button" role="tab" aria-controls="suspensiones" aria-selected="false">
-                        ⛔ Suspensiones
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="inasistencias-tab" data-bs-toggle="tab" data-bs-target="#inasistencias" type="button" role="tab" aria-controls="inasistencias" aria-selected="false">
-                        ⚠️ Inasistencias
-                    </button>
-                </li>
-            </ul>
+        <div class="app-module-page">
+            {{-- HERO PERFIL LABORAL LIQUID GLASS --}}
+            <section class="module-hero" aria-labelledby="perfil-hero-title">
+                <div class="module-hero-copy">
+                    <h1 id="perfil-hero-title" class="module-hero-title">{{ $empleado->nombre }}</h1>
+                    <p class="module-hero-subtitle">
+                        {{ $empleado->labor ?: 'Colaborador' }} · {{ $empleado->rol ?: 'Rol no asignado' }}
+                    </p>
 
-            {{-- Contenido de las pestañas --}}
-            <div class="tab-content" id="profileTabsContent">
-                {{-- Información Personal --}}
-                <div class="tab-pane fade show active" id="info" role="tabpanel" aria-labelledby="info-tab">
-                    <div class="table-responsive">
-                        <table class="table table-bordered table-striped text-center">
-                            <thead class="table-success">
-                                <tr>
-                                    <th colspan="6" class="text-center">Información Personal</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><strong>Código</strong></td>
-                                    <td>{{ $empleado->codigo }}</td>
-                                    <td><strong>Nombre</strong></td>
-                                    <td>{{ $empleado->nombre }}</td>
-                                    <td><strong>Fecha Ingreso</strong></td>
-                                    <td>{{ $empleado->fecha_ingreso }}</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Labor</strong></td>
-                                    <td>{{ $empleado->labor }}</td>
-                                    <td><strong>Rol</strong></td>
-                                    <td>{{ $empleado->rol }}</td>
-                                    <td><strong>Periodo Prueba</strong></td>
-                                    <td>{{ $empleado->periodo_prueba }}</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Contrato</strong></td>
-                                    <td>{{ $empleado->numero_contrato }}</td>
-                                    <td><strong>Correo</strong></td>
-                                    <td>{{ $empleado->correo }}</td>
-                                    <td><strong>Teléfono</strong></td>
-                                    <td>{{ $empleado->telefono }}</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Estado Civil</strong></td>
-                                    <td>{{ $empleado->estado_civil }}</td>
-                                    <td><strong>Fecha Terminación</strong></td>
-                                    <td>{{ $empleado->fecha_terminacion ?? 'N/A' }}</td>
-                                    <td><strong>Jefe</strong></td>
-                                    <td>{{ optional(\App\Models\Empleado::find($empleado->id_jefe))->nombre ?? 'No asignado' }}</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <div class="module-hero-meta">
+                        <span class="module-hero-chip">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="16" rx="2" />
+                                <path d="M7 9h5" />
+                                <path d="M7 13h10" />
+                            </svg>
+                            <span>Código / Cédula: {{ $empleado->codigo }}</span>
+                        </span>
+
+                        <span class="module-hero-chip">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                            </svg>
+                            <span>Contrato N.° {{ $empleado->numero_contrato ?: 'N/A' }}</span>
+                        </span>
                     </div>
                 </div>
+            </section>
 
-                {{-- Llamados de Atención --}}
-                <div class="tab-pane fade" id="llamados" role="tabpanel" aria-labelledby="llamados-tab">
-                    <div class="table-responsive">
-                        <table class="table table-bordered table-hover text-center align-middle w-100" style="table-layout: fixed;">
-                            <thead class="table-warning">
-                                <tr>
-                                    <th colspan="6" class="text-center">📌 Llamados de Atención</th>
-                                </tr>
-                                <tr>
-                                    <th>Asunto</th>
-                                    <th>Fecha Notificación</th>
-                                    <th>Fecha Falta</th>
-                                    <th style="width: 200px;">Observaciones</th>
-                                    <th style="width: 200px;">Descripción</th>
-                                    <th>Adjunto</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse ($llamados as $llamado)
-                                    <tr>
-                                        <td><strong>{{ $llamado->asunto }}</strong></td>
-                                        <td>{{ $llamado->fecha_notificacion }}</td>
-                                        <td>{{ $llamado->fecha_falta }}</td>
-                                        <td style="word-wrap: break-word;">{{ $llamado->observaciones }}</td>
-                                        <td style="word-wrap: break-word;">{{ $llamado->descripcion_falta }}</td>
-                                        <td>
-                                            @if ($llamado->pdf_evidencia)
-                                                <a href="{{ $llamado->pdf_evidencia }}" target="_blank">📄 Ver Documento</a>
-                                            @else
-                                                <span class="text-muted">Sin archivo</span>
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="6" class="text-muted text-center">No hay llamados registrados.</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
+            {{-- RESUMEN DE HISTORIAL LABORAL --}}
+            <section class="module-stats-grid" aria-label="Resumen de historial laboral">
+                <article class="module-stat-card">
+                    <div class="module-stat-copy">
+                        <p class="module-stat-label">Llamados de atención</p>
+                        <p class="module-stat-value">{{ $llamadosCount }}</p>
                     </div>
+                    <span class="module-stat-icon module-stat-icon--sky" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        </svg>
+                    </span>
+                </article>
+
+                <article class="module-stat-card">
+                    <div class="module-stat-copy">
+                        <p class="module-stat-label">Faltas disciplinarias</p>
+                        <p class="module-stat-value">{{ $faltasCount }}</p>
+                    </div>
+                    <span class="module-stat-icon module-stat-icon--amber" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                            <line x1="12" y1="9" x2="12" y2="13" />
+                            <line x1="12" y1="17" x2="12.01" y2="17" />
+                        </svg>
+                    </span>
+                </article>
+
+                <article class="module-stat-card">
+                    <div class="module-stat-copy">
+                        <p class="module-stat-label">Suspensiones</p>
+                        <p class="module-stat-value">{{ $suspencionesCount }}</p>
+                    </div>
+                    <span class="module-stat-icon module-stat-icon--teal" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10" />
+                            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                        </svg>
+                    </span>
+                </article>
+
+                <article class="module-stat-card">
+                    <div class="module-stat-copy">
+                        <p class="module-stat-label">Inasistencias</p>
+                        <p class="module-stat-value">{{ $inasistenciasCount }}</p>
+                    </div>
+                    <span class="module-stat-icon module-stat-icon--emerald" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="4" width="18" height="18" rx="2" />
+                            <line x1="16" y1="2" x2="16" y2="6" />
+                            <line x1="8" y1="2" x2="8" y2="6" />
+                            <line x1="3" y1="10" x2="21" y2="10" />
+                        </svg>
+                    </span>
+                </article>
+            </section>
+
+            {{-- PANEL PRINCIPAL CON PESTAÑAS --}}
+            <section class="module-panel module-tabs" data-module-tabs aria-label="Detalle del perfil laboral">
+                <div class="module-tablist" focusgroup="tablist nomemory" aria-label="Secciones de Mi Perfil">
+                    <button type="button" id="tab-info" class="module-tab" aria-selected="true" focusgroupstart>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                            <circle cx="12" cy="7" r="4" />
+                        </svg>
+                        <span>Información Personal</span>
+                    </button>
+
+                    <button type="button" id="tab-llamados" class="module-tab" aria-selected="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        </svg>
+                        <span>Llamados de Atención</span>
+                        <span class="module-tab-badge">{{ $llamadosCount }}</span>
+                    </button>
+
+                    <button type="button" id="tab-faltas" class="module-tab" aria-selected="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                            <line x1="12" y1="9" x2="12" y2="13" />
+                            <line x1="12" y1="17" x2="12.01" y2="17" />
+                        </svg>
+                        <span>Faltas Disciplinarias</span>
+                        <span class="module-tab-badge">{{ $faltasCount }}</span>
+                    </button>
+
+                    <button type="button" id="tab-suspensiones" class="module-tab" aria-selected="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" />
+                            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                        </svg>
+                        <span>Suspensiones</span>
+                        <span class="module-tab-badge">{{ $suspencionesCount }}</span>
+                    </button>
+
+                    <button type="button" id="tab-inasistencias" class="module-tab" aria-selected="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="18" rx="2" />
+                            <line x1="16" y1="2" x2="16" y2="6" />
+                            <line x1="8" y1="2" x2="8" y2="6" />
+                            <line x1="3" y1="10" x2="21" y2="10" />
+                        </svg>
+                        <span>Inasistencias</span>
+                        <span class="module-tab-badge">{{ $inasistenciasCount }}</span>
+                    </button>
                 </div>
 
-                {{-- Faltas Disciplinarias --}}
-                <div class="tab-pane fade" id="faltas" role="tabpanel" aria-labelledby="faltas-tab">
-                    <div class="table-responsive">
-                        <table class="table table-bordered">
-                            <thead class="table-danger text-white text-center">
-                                <tr>
-                                    <th colspan="6">🚫 Faltas Disciplinarias</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><strong>Clase Falta:</strong></td>
-                                    <td><strong>Tipo Falta:</strong></td>
-                                    <td><strong>Fecha Reporte:</strong></td>
-                                    <td><strong>Descripción:</strong></td>
-                                    <td><strong>Evidencias:</strong></td>
-                                    <td><strong>Adjunto:</strong></td>
-                                </tr>
-                                @forelse ($faltas as $falta)
-                                    <tr>
-                                        <td><strong>{{ $falta->clase_falta }}</strong></td>
-                                        <td><strong>{{ $falta->tipo_falta }}</strong></td>
-                                        <td>{{ $falta->fecha_reporte }}</td>
-                                        <td>{{ $falta->descripcion_falta }}</td>
-                                        <td>{{ $falta->evidencias_adicionales }}</td>
-                                        <td><a href="{{ $falta->pdf_evidencia }}" target="blank">Ver Documento</a></td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="6" class="text-muted text-center">No hay faltas registradas.</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                <div class="module-tabpanels">
+                    {{-- PANEL 1: INFORMACIÓN PERSONAL --}}
+                    <div id="panel-info" role="tabpanel" aria-labelledby="tab-info" tabindex="0">
+                        <div class="module-tabpanel-inner">
+                            <div class="module-tabpanel-header">
+                                <h2 class="module-tabpanel-title">Información Personal y Contractual</h2>
+                                <p class="module-tabpanel-meta">Datos registrados en nómina y evaluación</p>
+                            </div>
 
-                {{-- Suspensiones --}}
-                <div class="tab-pane fade" id="suspensiones" role="tabpanel" aria-labelledby="suspensiones-tab">
-                    <div class="table-responsive">
-                        <table class="table table-bordered text-center">
-                            <thead class="table-secondary">
-                                <tr>
-                                    <th colspan="3">⛔ Suspensiones</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><strong>Inicio:</strong></td>
-                                    <td><strong>Fin:</strong></td>
-                                    <td><strong>Total de Días:</strong></td>
-                                </tr>
-                                @forelse ($suspenciones as $suspension)
-                                    <tr>
-                                        <td>{{ $suspension->fecha_inicio }}</td>
-                                        <td>{{ $suspension->fecha_fin }}</td>
-                                        <td>{{ $suspension->total_dias }}</td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="3" class="text-muted text-center">No hay suspensiones registradas.</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                            <div class="profile-sections-grid">
+                                <article class="profile-group-card">
+                                    <h3 class="profile-group-title">Identificación y Contacto</h3>
+                                    <dl class="profile-dl">
+                                        <div class="profile-fact-item">
+                                            <dt>Código / Cédula</dt>
+                                            <dd class="table-mono">{{ $empleado->codigo ?: 'No registrado' }}</dd>
+                                        </div>
+                                        <div class="profile-fact-item">
+                                            <dt>Nombre completo</dt>
+                                            <dd>{{ $empleado->nombre ?: 'No registrado' }}</dd>
+                                        </div>
+                                        <div class="profile-fact-item">
+                                            <dt>Correo electrónico</dt>
+                                            <dd>{{ $empleado->correo ?: 'No registrado' }}</dd>
+                                        </div>
+                                        <div class="profile-fact-item">
+                                            <dt>Teléfono</dt>
+                                            <dd class="table-mono">{{ $empleado->telefono ?: 'No registrado' }}</dd>
+                                        </div>
+                                        <div class="profile-fact-item">
+                                            <dt>Estado civil</dt>
+                                            <dd>{{ $empleado->estado_civil ?: 'No registrado' }}</dd>
+                                        </div>
+                                    </dl>
+                                </article>
 
-                {{-- Inasistencias --}}
-                <div class="tab-pane fade" id="inasistencias" role="tabpanel" aria-labelledby="inasistencias-tab">
-                    <div class="table-responsive">
-                        <table class="table table-bordered text-center">
-                            <thead class="table-info">
-                                <tr>
-                                    <th colspan="3">⚠️ Inasistencias</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><strong>Inicio:</strong></td>
-                                    <td><strong>Fin:</strong></td>
-                                    <td><strong>Total de Días:</strong></td>
-                                </tr>
-                                @forelse ($sanciones as $sancion)
-                                    <tr>
-                                        <td>{{ $sancion->fecha_inicio }}</td>
-                                        <td>{{ $sancion->fecha_fin }}</td>
-                                        <td>{{ $sancion->total_dias }}</td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="3" class="text-muted text-center">No hay inasistencias registradas.</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
+                                <article class="profile-group-card">
+                                    <h3 class="profile-group-title">Información Contractual y Cargo</h3>
+                                    <dl class="profile-dl">
+                                        <div class="profile-fact-item">
+                                            <dt>Labor / Cargo</dt>
+                                            <dd>{{ $empleado->labor ?: 'No registrado' }}</dd>
+                                        </div>
+                                        <div class="profile-fact-item">
+                                            <dt>Rol</dt>
+                                            <dd>{{ $empleado->rol ?: 'No asignado' }}</dd>
+                                        </div>
+                                        <div class="profile-fact-item">
+                                            <dt>Número de contrato</dt>
+                                            <dd class="table-mono">{{ $empleado->numero_contrato ?: 'N/A' }}</dd>
+                                        </div>
+                                        <div class="profile-fact-item">
+                                            <dt>Fecha de ingreso</dt>
+                                            <dd class="table-mono">{{ $empleado->fecha_ingreso ?: 'N/A' }}</dd>
+                                        </div>
+                                        <div class="profile-fact-item">
+                                            <dt>Periodo de prueba</dt>
+                                            <dd class="table-mono">{{ $empleado->periodo_prueba ?: 'N/A' }}</dd>
+                                        </div>
+                                        <div class="profile-fact-item">
+                                            <dt>Fecha de terminación</dt>
+                                            <dd class="table-mono">{{ $empleado->fecha_terminacion ?? 'N/A' }}</dd>
+                                        </div>
+                                        <div class="profile-fact-item">
+                                            <dt>Jefe inmediato</dt>
+                                            <dd>{{ $resolvedJefe }}</dd>
+                                        </div>
+                                    </dl>
+                                </article>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- PANEL 2: LLAMADOS DE ATENCIÓN --}}
+                    <div id="panel-llamados" role="tabpanel" aria-labelledby="tab-llamados" hidden="until-found">
+                        <div class="module-tabpanel-inner">
+                            <div class="module-tabpanel-header">
+                                <h2 class="module-tabpanel-title">Historial de Llamados de Atención</h2>
+                                <p class="module-tabpanel-meta">{{ $llamadosCount }} {{ $llamadosCount === 1 ? 'registro' : 'registros' }}</p>
+                            </div>
+
+                            @if ($llamados->isNotEmpty())
+                                <div tabindex="0" role="region" aria-labelledby="llamados-table-caption" class="module-table-wrapper">
+                                    <table
+                                        class="module-table"
+                                        style="--col-label-2: 'Fecha notificación'; --col-label-3: 'Fecha falta'; --col-label-4: 'Observaciones'; --col-label-5: 'Descripción'; --col-label-6: 'Adjunto';"
+                                    >
+                                        <caption id="llamados-table-caption" class="visually-hidden">
+                                            Llamados de atención del colaborador
+                                        </caption>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Asunto</th>
+                                                <th scope="col">Fecha notificación</th>
+                                                <th scope="col">Fecha falta</th>
+                                                <th scope="col">Observaciones</th>
+                                                <th scope="col">Descripción</th>
+                                                <th scope="col">Adjunto</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($llamados as $llamado)
+                                                <tr>
+                                                    <th scope="row">{{ $llamado->asunto ?: 'Sin asunto' }}</th>
+                                                    <td class="table-mono">{{ $llamado->fecha_notificacion ?: '—' }}</td>
+                                                    <td class="table-mono">{{ $llamado->fecha_falta ?: '—' }}</td>
+                                                    <td class="table-cell-wrap">{{ $llamado->observaciones ?: '—' }}</td>
+                                                    <td class="table-cell-wrap">{{ $llamado->descripcion_falta ?: '—' }}</td>
+                                                    <td class="table-actions-cell">
+                                                        @if (! empty($llamado->pdf_evidencia))
+                                                            <a href="{{ $llamado->pdf_evidencia }}" target="_blank" rel="noopener noreferrer" class="table-doc-link">
+                                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                                                    <polyline points="14 2 14 8 20 8" />
+                                                                </svg>
+                                                                <span>Ver documento</span>
+                                                            </a>
+                                                        @else
+                                                            <span class="table-pill table-pill--slate">Sin archivo</span>
+                                                        @endif
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @else
+                                <div class="module-empty-state">
+                                    <p>No hay llamados de atención registrados para este colaborador.</p>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+
+                    {{-- PANEL 3: FALTAS DISCIPLINARIAS --}}
+                    <div id="panel-faltas" role="tabpanel" aria-labelledby="tab-faltas" hidden="until-found">
+                        <div class="module-tabpanel-inner">
+                            <div class="module-tabpanel-header">
+                                <h2 class="module-tabpanel-title">Historial de Faltas Disciplinarias</h2>
+                                <p class="module-tabpanel-meta">{{ $faltasCount }} {{ $faltasCount === 1 ? 'registro' : 'registros' }}</p>
+                            </div>
+
+                            @if ($faltas->isNotEmpty())
+                                <div tabindex="0" role="region" aria-labelledby="faltas-table-caption" class="module-table-wrapper">
+                                    <table
+                                        class="module-table"
+                                        style="--col-label-2: 'Tipo de falta'; --col-label-3: 'Fecha reporte'; --col-label-4: 'Descripción'; --col-label-5: 'Evidencias'; --col-label-6: 'Adjunto';"
+                                    >
+                                        <caption id="faltas-table-caption" class="visually-hidden">
+                                            Faltas disciplinarias del colaborador
+                                        </caption>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Clase de falta</th>
+                                                <th scope="col">Tipo de falta</th>
+                                                <th scope="col">Fecha reporte</th>
+                                                <th scope="col">Descripción</th>
+                                                <th scope="col">Evidencias</th>
+                                                <th scope="col">Adjunto</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($faltas as $falta)
+                                                <tr>
+                                                    <th scope="row">
+                                                        <span class="table-pill table-pill--amber">{{ $falta->clase_falta ?: 'No definida' }}</span>
+                                                    </th>
+                                                    <td>
+                                                        <span class="table-pill table-pill--slate">{{ $falta->tipo_falta ?: '—' }}</span>
+                                                    </td>
+                                                    <td class="table-mono">{{ $falta->fecha_reporte ?: '—' }}</td>
+                                                    <td class="table-cell-wrap">{{ $falta->descripcion_falta ?: '—' }}</td>
+                                                    <td class="table-cell-wrap">{{ $falta->evidencias_adicionales ?: '—' }}</td>
+                                                    <td class="table-actions-cell">
+                                                        @if (! empty($falta->pdf_evidencia))
+                                                            <a href="{{ $falta->pdf_evidencia }}" target="_blank" rel="noopener noreferrer" class="table-doc-link">
+                                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                                                    <polyline points="14 2 14 8 20 8" />
+                                                                </svg>
+                                                                <span>Ver documento</span>
+                                                            </a>
+                                                        @else
+                                                            <span class="table-pill table-pill--slate">Sin archivo</span>
+                                                        @endif
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @else
+                                <div class="module-empty-state">
+                                    <p>No hay faltas disciplinarias registradas.</p>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+
+                    {{-- PANEL 4: SUSPENSIONES --}}
+                    <div id="panel-suspensiones" role="tabpanel" aria-labelledby="tab-suspensiones" hidden="until-found">
+                        <div class="module-tabpanel-inner">
+                            <div class="module-tabpanel-header">
+                                <h2 class="module-tabpanel-title">Historial de Suspensiones</h2>
+                                <p class="module-tabpanel-meta">{{ $suspencionesCount }} {{ $suspencionesCount === 1 ? 'registro' : 'registros' }}</p>
+                            </div>
+
+                            @if ($suspenciones->isNotEmpty())
+                                <div tabindex="0" role="region" aria-labelledby="suspensiones-table-caption" class="module-table-wrapper">
+                                    <table
+                                        class="module-table"
+                                        style="--col-label-2: 'Fecha fin'; --col-label-3: 'Total de días';"
+                                    >
+                                        <caption id="suspensiones-table-caption" class="visually-hidden">
+                                            Suspensiones del colaborador
+                                        </caption>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Fecha inicio</th>
+                                                <th scope="col">Fecha fin</th>
+                                                <th scope="col">Total de días</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($suspenciones as $suspension)
+                                                <tr>
+                                                    <th scope="row" class="table-mono">{{ $suspension->fecha_inicio ?: '—' }}</th>
+                                                    <td class="table-mono">{{ $suspension->fecha_fin ?: '—' }}</td>
+                                                    <td class="table-actions-cell">
+                                                        <span class="table-pill table-pill--amber table-mono">{{ $suspension->total_dias ?? 0 }} días</span>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @else
+                                <div class="module-empty-state">
+                                    <p>No hay suspensiones registradas.</p>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+
+                    {{-- PANEL 5: INASISTENCIAS --}}
+                    <div id="panel-inasistencias" role="tabpanel" aria-labelledby="tab-inasistencias" hidden="until-found">
+                        <div class="module-tabpanel-inner">
+                            <div class="module-tabpanel-header">
+                                <h2 class="module-tabpanel-title">Historial de Inasistencias</h2>
+                                <p class="module-tabpanel-meta">{{ $inasistenciasCount }} {{ $inasistenciasCount === 1 ? 'registro' : 'registros' }}</p>
+                            </div>
+
+                            @if ($sanciones->isNotEmpty())
+                                <div tabindex="0" role="region" aria-labelledby="inasistencias-table-caption" class="module-table-wrapper">
+                                    <table
+                                        class="module-table"
+                                        style="--col-label-2: 'Fecha fin'; --col-label-3: 'Total de días';"
+                                    >
+                                        <caption id="inasistencias-table-caption" class="visually-hidden">
+                                            Inasistencias del colaborador
+                                        </caption>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Fecha inicio</th>
+                                                <th scope="col">Fecha fin</th>
+                                                <th scope="col">Total de días</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($sanciones as $inasistencia)
+                                                <tr>
+                                                    <th scope="row" class="table-mono">{{ $inasistencia->fecha_inicio ?: '—' }}</th>
+                                                    <td class="table-mono">{{ $inasistencia->fecha_fin ?: '—' }}</td>
+                                                    <td class="table-actions-cell">
+                                                        <span class="table-pill table-pill--sky table-mono">{{ $inasistencia->total_dias ?? 0 }} días</span>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @else
+                                <div class="module-empty-state">
+                                    <p>No hay inasistencias registradas.</p>
+                                </div>
+                            @endif
+                        </div>
                     </div>
                 </div>
-            </div>
+            </section>
         </div>
     </div>
 
-    {{-- Scripts al final del documento --}}
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <x-footer :legacy-styles="false" />
 
-    <style>
-        .nav-tabs .nav-link {
-            font-weight: bold;
-            padding: 25px 40px;
-            border: 1px solid transparent;
-            border-top-left-radius: 0.25rem;
-            border-top-right-radius: 0.25rem;
-            margin-bottom:20px
-        }
-        .nav-tabs .nav-link.active {
-            color: #495057;
-            background-color: #fff;
-            border-color: #dee2e6 #dee2e6 #fff;
-        }
-        .nav-tabs .nav-link:not(.active):hover {
-            border-color: #e9ecef #e9ecef #dee2e6;
-        }
-        .table-responsive {
-            overflow-x: auto;
-            max-width: 100%;
-            margin-bottom: 1rem;
-            border: 1px solid #dee2e6;
-            padding: 10px;
-            background-color: #fff;
-            border-radius: 5px;
-        }
-        table {
-            width: 100%;
-            table-layout: fixed;
-            border-collapse: collapse;
-            background-color: #fff;
-        }
-        th, td {
-            padding: 10px;
-            text-align: center;
-            vertical-align: middle;
-            font-size: 14px;
-            border: 1px solid #dee2e6;
-            white-space: normal;
-            word-wrap: break-word;
-        }
-        .table-success th,
-        .table-success td {
-            background-color: #d4edda;
-        }
-        .table-warning th,
-        .table-warning td {
-            background-color: #fff3cd;
-        }
-        .table-danger th,
-        .table-danger td {
-            background-color: #f8d7da;
-            color: #721c24;
-        }
-        .table-secondary th,
-        .table-secondary td {
-            background-color: #e2e3e5;
-        }
-        .table-info th,
-        .table-info td {
-            background-color: #d1ecf1;
-        }
-    </style>
-
-    <x-footer />
+    @push('scripts')
+        <script src="{{ asset('js/module-crud.js') }}?v={{ filemtime(public_path('js/module-crud.js')) }}" defer></script>
+    @endpush
 </x-app-layout>

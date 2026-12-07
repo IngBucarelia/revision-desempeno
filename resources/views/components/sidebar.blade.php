@@ -1,809 +1,381 @@
-<link rel="stylesheet" href="{{ asset('css/estilos.css') }}">
+@once('app-shell-assets')
+    <link rel="stylesheet" href="{{ asset('css/app-shell.css') }}?v={{ filemtime(public_path('css/app-shell.css')) }}">
+    <script src="{{ asset('js/app-shell.js') }}?v={{ filemtime(public_path('js/app-shell.js')) }}" defer></script>
+@endonce
 
+@php
+    $user = Auth::user();
+    $roleId = (int) ($user->role_id ?? 0);
+    $roleBadge = match ($roleId) {
+        1 => 'ADMIN',
+        2 => 'GH',
+        3 => 'SST',
+        4 => 'JEFE',
+        5 => 'GERENCIA',
+        7 => 'GESTOR',
+        default => mb_strtoupper(mb_substr($user->role->nombre ?? 'USER', 0, 8)),
+    };
 
-<div class="sidebar">
-    <h1 class="sidebar-title-fixed">
-    Sistema <br>
-    Revisión <br>
-    Desempeño
-</h1>
-    <hr>
+    $canRevision = in_array($roleId, [1, 2, 3, 4, 5, 9, 10, 11, 12, 13], true);
+    $canFaltas = in_array($roleId, [1, 2, 7, 9, 10, 11, 12, 13], true);
+    $canLlamados = in_array($roleId, [1, 2, 7, 9, 10, 11, 12, 13], true);
+    $canGestacion = in_array($roleId, [1, 12], true);
+    $canNovedades = in_array($roleId, [1, 12], true);
+    $canTalento = in_array($roleId, [1, 2, 12], true);
 
-    <div class="accordion-wrapper">
+    $openRevision = request()->routeIs('RevisionDesempeno', 'revision_desempeno.*', 'revision.*');
+    $openFaltas = request()->routeIs('FaltasDisciplinarias', 'faltas_disciplinarias.*', 'faltas.*', 'procesos.*', 'cuestionarios.*', 'preguntas.*');
+    $openLlamados = request()->routeIs('llamados_atencion.*', 'llamados.*', 'llamado.*');
+    $openGestacion = request()->routeIs('gestacion.*');
+    $openNovedades = request()->routeIs('novedades_contrato.*', 'novedades.*');
+    $openOtrosi = request()->routeIs('otrosis.*', 'otrosi.*');
+    $openEmpleados = request()->routeIs('EmpleadosColaboradores', 'empleados.*', 'empleado.*', 'prorrogas.*', 'inasistencias.*', 'suspensiones.*');
+@endphp
 
-        <div class="accordion">
-            <div class="accordion-label" onclick="toggleAccordion(this)">Inicio</div>
-            <div class="accordion-content">
-                <li><a class="ul_slider_text" href="{{ route('dashboard') }}">Ir a Inicio</a></li>
-            </div>
-            
-        </div>
+<div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
 
-        <div class="accordion">
-             @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 2 || auth()->user()->role_id == 13 || auth()->user()->role_id == 9 || auth()->user()->role_id == 10|| auth()->user()->role_id == 11|| auth()->user()->role_id == 12)
-            <div class="accordion-label" onclick="toggleAccordion(this)">Revisión <br>Desempeño</div>
-            <div class="accordion-content">
-                @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 2|| auth()->user()->role_id == 12)
-                <li><a class="ul_slider_text" href="{{ route('revision_desempeno.index') }}">Ver Lista</a></li>
-                <li><a class="ul_slider_text" href="{{ route('revision_desempeno.create') }}">Crear Nuevo</a></li>
-                @endif
+<aside id="app-sidebar" class="app-sidebar" aria-label="Navegación lateral">
+    <div class="sidebar-header">
+        <a href="{{ route('dashboard') }}" class="sidebar-brand-link" title="Ir al Panel General">
+            <span class="sidebar-logo-frame">
+                <img
+                    src="{{ asset('images/logo.png') }}"
+                    alt="Palmas Oleaginosas Bucarelia S.A.S."
+                    class="sidebar-logo-img"
+                    width="6000"
+                    height="3375"
+                >
+            </span>
+            <span class="sidebar-logo-mark" aria-hidden="true">B</span>
+        </a>
 
-                @auth
-                    @if(auth()->user()->role_id == 2 || auth()->user()->role_id == 1 || auth()->user()->role_id == 12)
-                        <li><a class="ul_slider_text" href="{{ route('revision_desempeno.lista.gh') }}">Pendientes GH</a></li>
+        <span class="sidebar-role-badge">{{ $roleBadge }}</span>
+
+        <button
+            id="mobile-drawer-close"
+            type="button"
+            class="sidebar-drawer-close"
+            aria-label="Cerrar menú lateral"
+        >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+        </button>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Menú principal">
+        <a
+            href="{{ route('dashboard') }}"
+            class="sidebar-home-link"
+            title="Panel General"
+            @if (request()->routeIs('dashboard')) aria-current="page" @endif
+        >
+            <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+            </svg>
+            <span class="sidebar-item-label">Panel General</span>
+        </a>
+
+        @if ($canRevision)
+            <span class="sidebar-section-label">Operación y Desempeño</span>
+
+            <div class="sidebar-group">
+                <button
+                    type="button"
+                    class="sidebar-group-trigger"
+                    title="Revisión de Desempeño"
+                    aria-expanded="{{ $openRevision ? 'true' : 'false' }}"
+                    aria-controls="nav-group-revision"
+                >
+                    <span class="sidebar-trigger-main">
+                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="8" y="2" width="8" height="4" rx="1" />
+                            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                            <path d="m9 14 2 2 4-4" />
+                        </svg>
+                        <span class="sidebar-item-label">Revisión Desempeño</span>
+                    </span>
+                    <svg class="sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+
+                <ul id="nav-group-revision" class="sidebar-submenu" @if (! $openRevision) hidden @endif>
+                    @if (in_array($roleId, [1, 2, 12], true))
+                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.index') }}" @if (request()->routeIs('revision_desempeno.index')) aria-current="page" @endif>Ver Lista</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.create') }}" @if (request()->routeIs('revision_desempeno.create')) aria-current="page" @endif>Crear Nuevo</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.gh') }}" @if (request()->routeIs('revision_desempeno.lista.gh')) aria-current="page" @endif>Pendientes GH</a></li>
                     @endif
-                    @if(auth()->user()->role_id == 3 || auth()->user()->role_id == 12 || auth()->user()->role_id == 11 || auth()->user()->role_id == 13 || auth()->user()->role_id == 1)
-                        <li><a class="ul_slider_text" href="{{ route('revision_desempeno.lista.sst') }}">Pendientes SST</a></li>
+
+                    @if (in_array($roleId, [1, 3, 11, 12, 13], true))
+                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.sst') }}" @if (request()->routeIs('revision_desempeno.lista.sst')) aria-current="page" @endif>Pendientes SST</a></li>
                     @endif
-                    @if(auth()->user()->role_id == 10 || auth()->user()->role_id == 1|| auth()->user()->role_id == 13|| auth()->user()->role_id == 12 || auth()->user()->role_id == 2)
-                        <li><a class="ul_slider_text" href="{{ route('revision_desempeno.lista.jefe') }}">Pendientes Jefe</a></li>
+
+                    @if (in_array($roleId, [1, 2, 4, 10, 12, 13], true))
+                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.jefe') }}" @if (request()->routeIs('revision_desempeno.lista.jefe')) aria-current="page" @endif>Pendientes Jefe</a></li>
                     @endif
-                    @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 12)
-                        <li><a class="ul_slider_text" href="{{ route('revision_desempeno.lista.gerencia') }}">Revisa gerencia</a></li>
+
+                    @if (in_array($roleId, [1, 5, 12], true))
+                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.gerencia') }}" @if (request()->routeIs('revision_desempeno.lista.gerencia')) aria-current="page" @endif>Revisa Gerencia</a></li>
                     @endif
-                @endauth
 
-                @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 2 || auth()->user()->role_id == 12)
-                    <li><a class="ul_slider_text" href="{{ route('revision_desempeno.lista.terminados') }}">Si Cumple</a></li>
-                    <li><a class="ul_slider_text" href="{{ route('revision_desempeno.lista.terminadosNo') }}">No Cumple</a></li>
-                    <li><a class="ul_slider_text" href="{{ route('revision_desempeno.movimiento_revision') }}">Movimientos</a></li>
-                    <li><a class="ul_slider_text" href="{{ route('revision_desempeno.reporte') }}">Busqueda por Filtros</a></li>
-                    
-                @endif
-                @endif
-               @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 2)
-               <li class="menu-item">
-                    <form action="{{ route('revision.enviar.recordatorios') }}" method="POST">
-                        @csrf
-                        <button type="submit" class="btn-recordatorio-pro">
-    
-                            <span class="icono-btn">
-                                📧
-                            </span>
+                    @if (in_array($roleId, [1, 2, 12], true))
+                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.terminados') }}" @if (request()->routeIs('revision_desempeno.lista.terminados')) aria-current="page" @endif>Sí Cumple</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.terminadosNo') }}" @if (request()->routeIs('revision_desempeno.lista.terminadosNo')) aria-current="page" @endif>No Cumple</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.movimiento_revision') }}" @if (request()->routeIs('revision_desempeno.movimiento_revision')) aria-current="page" @endif>Movimientos</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.reporte') }}" @if (request()->routeIs('revision_desempeno.reporte')) aria-current="page" @endif>Búsqueda por Filtros</a></li>
+                    @endif
 
-                            <span class="texto-btn">
-                                Enviar recordatorio
-                                <small>Revisiones pendientes</small>
-                            </span>
-
-                        </button>
-                    </form>
-                </li>
-                
-      
-             @endif
-
-        
+                    @if (in_array($roleId, [1, 2], true))
+                        <li>
+                            <form action="{{ route('revision.enviar.recordatorios') }}" method="POST" class="sidebar-reminder-form">
+                                @csrf
+                                <button type="submit" class="sidebar-reminder-btn">
+                                    <span>📧 Enviar recordatorio</span>
+                                </button>
+                            </form>
+                        </li>
+                    @endif
+                </ul>
             </div>
-        </div>
-        <div class="accordion-content">
-                <li >
-                    
-                </li>
-
-        </div>
-        
-        @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 12 || auth()->user()->role_id == 2 || auth()->user()->role_id == 9 || auth()->user()->role_id == 10|| auth()->user()->role_id == 11|| auth()->user()->role_id == 13)
-
-        <div class="accordion">
-            <div class="accordion-label" onclick="toggleAccordion(this)">Faltas <br>Disciplinarias</div>
-            <div class="accordion-content">
-                <li><a class="ul_slider_text" href="{{ route('faltas_disciplinarias.create') }}">Crear Nuevo</a></li>
-
-                @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 2  )
-                <li><a class="ul_slider_text" href="{{ route('faltas_disciplinarias.index') }}">Por Gestionar</a></li>
-                <li><a class="ul_slider_text" href="{{ route('faltas_disciplinarias.buscar') }}">Buscar</a></li>
-                <li><a class="ul_slider_text" href="{{ route('faltas_disciplinarias.movimiento_faltas') }}">Historial</a></li>
-                <li><a href="/procesos/importar">Importar CSV</a></li>
-                 @endif
-                 @if(auth()->user()->role_id == 1|| auth()->user()->role_id == 2 )
-                <li><a class="ul_slider_text" href="{{ route('faltas_disciplinarias.enDescargos') }}">En Descargos</a></li>
-                 <li><a class="ul_slider_text" href="{{ route('faltas_disciplinarias.pordesicion') }}">Por Tomar desición</a></li>
-                 <li><a class="ul_slider_text" href="{{ route('faltas_disciplinarias.primeraDesicion') }}">Primera Desición</a></li>
-                 <li><a class="ul_slider_text" href="{{ route('faltas_disciplinarias.apelacion') }}">En Apelación</a></li>
-                 <li><a class="ul_slider_text" href="{{ route('faltas_disciplinarias.gestionados') }}">Desición Final</a></li>
-                 <li><a class="ul_slider_text" href="{{ route('faltas.reporte') }}">Busqueda por Filtros</a></li>
-                
-                @endif
-            </div>
-        </div>
-        @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 12 || auth()->user()->role_id == 2 || auth()->user()->role_id == 9 || auth()->user()->role_id == 10|| auth()->user()->role_id == 11|| auth()->user()->role_id == 13)
-        <div class="accordion">
-            <div class="accordion-label" onclick="toggleAccordion(this)">llamados <br> Recordatorios</div>
-            <div class="accordion-content">
-                <li><a class="ul_slider_text" href="{{ route('llamados_atencion.create') }}">Crear Nuevo</a></li>
-                 @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 2 )
-                <li><a class="ul_slider_text" href="{{ route('llamados_atencion.index') }}">Ver Lista</a></li>
-                <li><a class="ul_slider_text" href="{{ route('llamados_atencion.buscar') }}">Buscar</a></li>
-                
-                <li><a class="ul_slider_text" href="{{ route('llamados_atencion.movimiento_llamados') }}">Historial</a></li>
-                <li><a href="/llamados/importar">Importar CSV</a></li>
-                <li><a class="ul_slider_text" href="{{ route('llamados.reporte') }}">Busqueda por Filtros</a></li>
-                @endif
-            </div>
-            @endif
-        </div>
-        @endif
-         @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 2 || auth()->user()->role_id == 12)
-        
-        <div class="accordion">
-            @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 12 )
-            <div class="accordion-label" onclick="toggleAccordion(this)">Zona <br>Gestación</div>
-            <div class="accordion-content">
-                <li><a class="ul_slider_text" href="{{ route('gestacion.index') }}">
-                        <i class="fas fa-file-signature"></i>Ver Lista
-                    </a></li>
-                <li><a class="ul_slider_text" href="{{ route('gestacion.create') }}">Registrar</a></li>
-                 
-            </div>
-             @endif
-        </div>
-        <div class="accordion">
-            @if(auth()->user()->role_id == 1 || auth()->user()->role_id == 12 )
-            <div class="accordion-label" onclick="toggleAccordion(this)">Novedades <br> Contrato</div>
-            <div class="accordion-content">
-                <li><a class="ul_slider_text" href="{{ route('novedades_contrato.index') }}">
-                        <i class="fas fa-file-signature"></i>Ver Lista
-                    </a></li>
-                <li><a class="ul_slider_text" href="{{ route('novedades_contrato.movimiento_novedades') }}">Movimientos</a></li>
-                 
-            </div>
-             @endif
-        </div>
-
-        <div class="accordion">
-            <div class="accordion-label" onclick="toggleAccordion(this)">Otros <br>Si</div>
-            <div class="accordion-content">
-                <li><a class="ul_slider_text" href="{{ route('otrosis.index') }}">Ver Lista</a></li>
-                <li class="nav-item">
-                    <a class="nav-link" href="{{ route('otrosi.movimientos') }}">
-                        <i class="fas fa-history"></i> Movimientos Otrosí
-                    </a>
-                </li>
-
-                
-                 
-            </div>
-        </div>
-
-        <div class="accordion">
-            <div class="accordion-label" onclick="toggleAccordion(this)">Empleados</div>
-            <div class="accordion-content">
-                <li><a class="ul_slider_text" href="{{ route('empleado.perfil') }}">Mi Perfil</a></li>
-                <li><a class="ul_slider_text" href="{{ route('empleados.porRol') }}">Empleado por Rol</a></li>
-                <li><a class="ul_slider_text" href="{{ route('empleados.index') }}">Ver Lista</a></li>
-                <li><a class="ul_slider_text" href="{{ route('empleados.create') }}">Agregar Nuevo</a></li>
-                <li><a class="ul_slider_text" href="/empleados/importar">Importar</a></li>
-                <li><a class="ul_slider_text" href="{{ route('prorrogas.index') }}">Prorrogas</a></li>
-                <li><a class="ul_slider_text" href="{{ route('inasistencias.index') }}">Inasistencias</a></li>
-                <li><a class="ul_slider_text" href="{{ route('suspensiones.index') }}">Suspenciones</a></li>
-            </div>
-        </div>
-        <div class="accordion">
-            <div class="accordion-label" onclick="toggleAccordion(this)">Colaboradores</div>
-            <div class="accordion-content">
-                <li><a class="ul_slider_text" href="{{ route('usuarios.index') }}">Ver Lista</a></li>
-                <li><a class="ul_slider_text" href="{{ route('register') }}">Agregar Nuevo</a></li>
-            </div>
-        </div>
         @endif
 
-    </div><br>
-
-    <form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: none;">
-        @csrf
-    </form>
-    <hr><br><br>
-
-    <a href="#" onclick="event.preventDefault(); document.getElementById('logout-form').submit();"
-       class="block p-2 hover:bg-red-700 text-center bg-red-600 rounded"
-       style="margin-bottom: 5px !important; background:#ab4d1a; color: aliceblue">
-       🔚 Salir del Sistema
-    </a>
-</div>
-
-<script>
-
-    function toggleAccordion(element) {
-
-        const accordion = element.parentElement;
-        const content = accordion.querySelector('.accordion-content');
-        const arrow = accordion.querySelector('.arrow');
-
-        document.querySelectorAll('.accordion-content').forEach(item => {
-
-            if(item !== content){
-                item.classList.remove('open');
-            }
-
-        });
-
-        document.querySelectorAll('.arrow').forEach(item => {
-
-            if(item !== arrow){
-                item.classList.remove('rotate');
-            }
-
-        });
-
-        content.classList.toggle('open');
-        arrow.classList.toggle('rotate');
-    }
-
-    function filtrarMenu() {
-
-        let input = document.getElementById("menuSearch");
-        let filter = input.value.toLowerCase();
-
-        let accordions = document.querySelectorAll(".accordion");
-
-        accordions.forEach(acc => {
-
-            let text = acc.innerText.toLowerCase();
-
-            if(text.includes(filter)){
-                acc.style.display = "";
-            }else{
-                acc.style.display = "none";
-            }
-
-        });
-
-    }
-
-</script>
-
-<style>
-
-*{
-    margin:0;
-    padding:0;
-    box-sizing:border-box;
-}
-
-/* =====================================
-   SIDEBAR PRINCIPAL
-===================================== */
-
-.sidebar{
-
-    width:290px;
-    min-width:290px;
-
-    height:100vh;
-
-    position:sticky;
-    top:0;
-
-    overflow-y:auto;
-    overflow-x:hidden;
-
-    padding:20px 14px;
-
-    display:flex;
-    flex-direction:column;
-    justify-content:space-between;
-
-    /* COLOR EMPRESARIAL FIJO */
-    background:#0b140b !important;
-
-    background:
-    linear-gradient(
-        180deg,
-        #0b140b 0%,
-        #101c10 35%,
-        #132413 70%,
-        #0a120a 100%
-    ) !important;
-
-    border-right:1px solid #1d3b1d;
-
-    box-shadow:
-    8px 0 25px rgba(0,0,0,0.45);
-
-    z-index:9999;
-
-    isolation:isolate;
-}
-
-.sidebar-title-fixed{
-
-    position:relative;
-
-    z-index:10000;
-
-    color:#ffffff !important;
-
-    font-size:20px !important;
-
-    font-weight:800;
-
-    line-height:1.35;
-
-    letter-spacing:.5px;
-
-    margin-bottom:18px;
-
-    text-shadow:
-    0 2px 8px rgba(0,0,0,0.90);
-
-    opacity:1 !important;
-
-    filter:none !important;
-
-    mix-blend-mode:normal !important;
-
-    isolation:isolate;
-}
-
-/* evita que efectos pasen encima */
-.sidebar::before{
-
-    z-index:0;
-}
-
-.sidebar *{
-
-    position:relative;
-
-    z-index:1;
-}
-
-/* =====================================
-   SCROLLBAR
-===================================== */
-
-.sidebar::-webkit-scrollbar{
-    width:6px;
-}
-
-.sidebar::-webkit-scrollbar-track{
-    background:#101810;
-}
-
-.sidebar::-webkit-scrollbar-thumb{
-
-    background:
-    linear-gradient(
-        180deg,
-        #2d6d2d,
-        #173917
-    );
-
-    border-radius:20px;
-}
-
-/* =====================================
-   TITULO
-===================================== */
-
-.subTITULO-H1{
-
-    color:#ffffff;
-
-    font-weight:800;
-
-    line-height:1.3;
-
-    letter-spacing:.5px;
-
-    margin-bottom:15px;
-
-    text-shadow:
-    0 2px 5px rgba(0,0,0,0.4);
-}
-
-.sidebar hr{
-
-    border:none;
-
-    height:1px;
-
-    background:#213321;
-
-    margin:15px 0;
-}
-
-/* =====================================
-   ACORDEONES
-===================================== */
-
-.accordion{
-
-    margin-bottom:14px;
-
-    border-radius:16px;
-
-    overflow:hidden;
-
-    background:#132013;
-
-    border:1px solid #1d351d;
-
-    box-shadow:
-    0 5px 15px rgba(0,0,0,0.25);
-
-    transition:all .25s ease;
-}
-
-.accordion:hover{
-
-    transform:translateY(-2px);
-
-    border-color:#2d5f2d;
-
-    box-shadow:
-    0 10px 20px rgba(0,0,0,0.35);
-}
-
-/* =====================================
-   TITULOS
-===================================== */
-
-.accordion-label{
-
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-
-    padding:17px 16px;
-
-    cursor:pointer;
-
-    color:#ffffff;
-
-    font-weight:700;
-
-    font-size:14px;
-
-    letter-spacing:.3px;
-
-    background:
-    linear-gradient(
-        90deg,
-        #1a351a,
-        #132713
-    );
-
-    transition:all .25s ease;
-}
-
-.accordion-label:hover{
-
-    background:
-    linear-gradient(
-        90deg,
-        #224422,
-        #173317
-    );
-}
-
-/* =====================================
-   CONTENIDO
-===================================== */
-
-.accordion-content{
-
-    max-height:0;
-
-    overflow:hidden;
-
-    transition:
-    max-height .4s ease,
-    padding .3s ease;
-
-    background:#101810;
-}
-
-.accordion-content.open{
-
-    max-height:1000px;
-
-    padding:10px;
-}
-
-.accordion-content li{
-
-    list-style:none;
-
-    margin-bottom:8px;
-}
-
-/* =====================================
-   LINKS
-===================================== */
-
-.ul_slider_text{
-
-    display:flex;
-    align-items:center;
-
-    text-decoration:none;
-
-    color:#f3f3f3;
-
-    padding:12px 14px;
-
-    border-radius:12px;
-
-    font-size:14px;
-
-    font-weight:500;
-
-    background:#162216;
-
-    border:1px solid transparent;
-
-    transition:all .25s ease;
-}
-
-.ul_slider_text:hover{
-
-    background:
-    linear-gradient(
-        90deg,
-        #245224,
-        #1a3f1a
-    );
-
-    transform:translateX(5px);
-
-    border-color:#356335;
-
-    box-shadow:
-    0 4px 10px rgba(0,0,0,0.25);
-}
-
-/* =====================================
-   BOTON RECORDATORIO
-===================================== */
-
-.btn-recordatorio{
-
-    width:100%;
-
-    border:none;
-
-    padding:13px;
-
-    border-radius:14px;
-
-    cursor:pointer;
-
-    font-weight:700;
-
-    color:white;
-
-    margin-top:10px;
-
-    background:
-    linear-gradient(
-        135deg,
-        #c57d18,
-        #944215
-    );
-
-    transition:.25s ease;
-}
-
-.btn-recordatorio:hover{
-
-    transform:translateY(-2px);
-
-    opacity:.95;
-}
-
-/* =====================================
-   BOTON SALIR
-===================================== */
-
-.sidebar a.block{
-
-    background:
-    linear-gradient(
-        135deg,
-        #a43b2d,
-        #7c261b
-    ) !important;
-
-    color:white !important;
-
-    border:none;
-
-    border-radius:12px;
-
-    font-weight:700;
-
-    transition:.25s ease;
-}
-
-.sidebar a.block:hover{
-
-    transform:translateY(-2px);
-
-    opacity:.95;
-}
-
-/* =====================================
-   TEXTO GENERAL
-===================================== */
-
-.sidebar,
-.accordion-label,
-.ul_slider_text{
-
-    text-shadow:
-    0 1px 2px rgba(0,0,0,0.4);
-}
-
-/* =====================================
-   RESPONSIVE
-===================================== */
-
-@media(max-width:991px){
-
-    .sidebar{
-
-        width:100%;
-        min-width:100%;
-
-        height:auto;
-
-        position:relative;
-    }
-
-}
-
-/* =========================================
-   BOTON RECORDATORIO EMPRESARIAL
-========================================= */
-
-.btn-recordatorio-pro{
-
-    width:100%;
-
-    min-height:68px;
-
-    border:none;
-
-    border-radius:18px;
-
-    display:flex;
-
-    align-items:center;
-
-    justify-content:flex-start;
-
-    gap:14px;
-
-    padding:14px 18px;
-
-    cursor:pointer;
-
-    position:relative;
-
-    overflow:hidden;
-
-    background:
-    linear-gradient(
-        135deg,
-        #b96a14 0%,
-        #8a4315 100%
-    );
-
-    color:white;
-
-    font-weight:700;
-
-    transition:all .3s ease;
-
-    box-shadow:
-    0 8px 20px rgba(0,0,0,0.30);
-
-    border:
-    1px solid rgba(255,255,255,0.08);
-}
-
-/* EFECTO BRILLO */
-
-.btn-recordatorio-pro::before{
-
-    content:"";
-
-    position:absolute;
-
-    top:0;
-    left:-120px;
-
-    width:100px;
-    height:100%;
-
-    background:
-    linear-gradient(
-        90deg,
-        transparent,
-        rgba(255,255,255,0.18),
-        transparent
-    );
-
-    transform:skewX(-20deg);
-
-    transition:.6s;
-}
-
-.btn-recordatorio-pro:hover::before{
-
-    left:120%;
-}
-
-/* HOVER */
-
-.btn-recordatorio-pro:hover{
-
-    transform:
-    translateY(-3px);
-
-    box-shadow:
-    0 12px 28px rgba(0,0,0,0.40);
-
-    background:
-    linear-gradient(
-        135deg,
-        #cc7919,
-        #9a4c19
-    );
-}
-
-/* ICONO */
-
-.icono-btn{
-
-    width:42px;
-    height:42px;
-
-    min-width:42px;
-
-    border-radius:12px;
-
-    display:flex;
-
-    align-items:center;
-
-    justify-content:center;
-
-    background:
-    rgba(255,255,255,0.12);
-
-    font-size:20px;
-
-    backdrop-filter:blur(4px);
-}
-
-/* TEXOS */
-
-.texto-btn{
-
-    display:flex;
-
-    flex-direction:column;
-
-    align-items:flex-start;
-
-    line-height:1.2;
-
-    font-size:15px;
-}
-
-.texto-btn small{
-
-    font-size:12px;
-
-    color:
-    rgba(255,255,255,0.78);
-
-    font-weight:500;
-
-    margin-top:2px;
-}
-
-</style>
+        @if ($canFaltas || $canLlamados)
+            <span class="sidebar-section-label">Procesos Disciplinarios</span>
+        @endif
+
+        @if ($canFaltas)
+            <div class="sidebar-group">
+                <button
+                    type="button"
+                    class="sidebar-group-trigger"
+                    title="Faltas Disciplinarias"
+                    aria-expanded="{{ $openFaltas ? 'true' : 'false' }}"
+                    aria-controls="nav-group-faltas"
+                >
+                    <span class="sidebar-trigger-main">
+                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                            <line x1="12" y1="9" x2="12" y2="13" />
+                            <line x1="12" y1="17" x2="12.01" y2="17" />
+                        </svg>
+                        <span class="sidebar-item-label">Faltas Disciplinarias</span>
+                    </span>
+                    <svg class="sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+
+                <ul id="nav-group-faltas" class="sidebar-submenu" @if (! $openFaltas) hidden @endif>
+                    <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.create') }}" @if (request()->routeIs('faltas_disciplinarias.create')) aria-current="page" @endif>Crear Nuevo</a></li>
+
+                    @if (in_array($roleId, [1, 2], true))
+                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.index') }}" @if (request()->routeIs('faltas_disciplinarias.index')) aria-current="page" @endif>Por Gestionar</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.enDescargos') }}" @if (request()->routeIs('faltas_disciplinarias.enDescargos')) aria-current="page" @endif>En Descargos</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.pordesicion') }}" @if (request()->routeIs('faltas_disciplinarias.pordesicion')) aria-current="page" @endif>Por Tomar Decisión</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.primeraDesicion') }}" @if (request()->routeIs('faltas_disciplinarias.primeraDesicion')) aria-current="page" @endif>Primera Decisión</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.apelacion') }}" @if (request()->routeIs('faltas_disciplinarias.apelacion')) aria-current="page" @endif>En Apelación</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.gestionados') }}" @if (request()->routeIs('faltas_disciplinarias.gestionados')) aria-current="page" @endif>Decisión Final</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.buscar') }}" @if (request()->routeIs('faltas_disciplinarias.buscar')) aria-current="page" @endif>Buscar</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('faltas.reporte') }}" @if (request()->routeIs('faltas.reporte')) aria-current="page" @endif>Búsqueda por Filtros</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.movimiento_faltas') }}" @if (request()->routeIs('faltas_disciplinarias.movimiento_faltas')) aria-current="page" @endif>Historial</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('procesos.importar.form') }}" @if (request()->routeIs('procesos.importar.form')) aria-current="page" @endif>Importar CSV</a></li>
+                    @endif
+                </ul>
+            </div>
+        @endif
+
+        @if ($canLlamados)
+            <div class="sidebar-group">
+                <button
+                    type="button"
+                    class="sidebar-group-trigger"
+                    title="Llamados y Recordatorios"
+                    aria-expanded="{{ $openLlamados ? 'true' : 'false' }}"
+                    aria-controls="nav-group-llamados"
+                >
+                    <span class="sidebar-trigger-main">
+                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        </svg>
+                        <span class="sidebar-item-label">Llamados y Recordatorios</span>
+                    </span>
+                    <svg class="sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+
+                <ul id="nav-group-llamados" class="sidebar-submenu" @if (! $openLlamados) hidden @endif>
+                    <li><a class="sidebar-sublink" href="{{ route('llamados_atencion.create') }}" @if (request()->routeIs('llamados_atencion.create')) aria-current="page" @endif>Crear Nuevo</a></li>
+
+                    @if (in_array($roleId, [1, 2], true))
+                        <li><a class="sidebar-sublink" href="{{ route('llamados_atencion.index') }}" @if (request()->routeIs('llamados_atencion.index')) aria-current="page" @endif>Ver Lista</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('llamados_atencion.buscar') }}" @if (request()->routeIs('llamados_atencion.buscar')) aria-current="page" @endif>Buscar</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('llamados.reporte') }}" @if (request()->routeIs('llamados.reporte')) aria-current="page" @endif>Búsqueda por Filtros</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('llamados_atencion.movimiento_llamados') }}" @if (request()->routeIs('llamados_atencion.movimiento_llamados')) aria-current="page" @endif>Historial</a></li>
+                        <li><a class="sidebar-sublink" href="{{ route('llamados.importar.form') }}" @if (request()->routeIs('llamados.importar.form')) aria-current="page" @endif>Importar CSV</a></li>
+                    @endif
+                </ul>
+            </div>
+        @endif
+
+        @if ($canGestacion || $canNovedades || $canTalento)
+            <span class="sidebar-section-label">Talento y Contratos</span>
+        @endif
+
+        @if ($canGestacion)
+            <div class="sidebar-group">
+                <button
+                    type="button"
+                    class="sidebar-group-trigger"
+                    title="Zona Gestación"
+                    aria-expanded="{{ $openGestacion ? 'true' : 'false' }}"
+                    aria-controls="nav-group-gestacion"
+                >
+                    <span class="sidebar-trigger-main">
+                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 21s-7-4.35-9-9.5C1.5 7.7 4.2 4 8 4c2 0 3.4 1 4 2.2C12.6 5 14 4 16 4c3.8 0 6.5 3.7 5 7.5C19 16.65 12 21 12 21z" />
+                        </svg>
+                        <span class="sidebar-item-label">Zona Gestación</span>
+                    </span>
+                    <svg class="sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+
+                <ul id="nav-group-gestacion" class="sidebar-submenu" @if (! $openGestacion) hidden @endif>
+                    <li><a class="sidebar-sublink" href="{{ route('gestacion.index') }}" @if (request()->routeIs('gestacion.index')) aria-current="page" @endif>Ver Lista</a></li>
+                    <li><a class="sidebar-sublink" href="{{ route('gestacion.create') }}" @if (request()->routeIs('gestacion.create')) aria-current="page" @endif>Registrar</a></li>
+                </ul>
+            </div>
+        @endif
+
+        @if ($canNovedades)
+            <div class="sidebar-group">
+                <button
+                    type="button"
+                    class="sidebar-group-trigger"
+                    title="Novedades de Contrato"
+                    aria-expanded="{{ $openNovedades ? 'true' : 'false' }}"
+                    aria-controls="nav-group-novedades"
+                >
+                    <span class="sidebar-trigger-main">
+                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <polyline points="14 2 14 8 20 8" />
+                            <line x1="16" y1="13" x2="8" y2="13" />
+                            <line x1="16" y1="17" x2="8" y2="17" />
+                        </svg>
+                        <span class="sidebar-item-label">Novedades Contrato</span>
+                    </span>
+                    <svg class="sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+
+                <ul id="nav-group-novedades" class="sidebar-submenu" @if (! $openNovedades) hidden @endif>
+                    <li><a class="sidebar-sublink" href="{{ route('novedades_contrato.index') }}" @if (request()->routeIs('novedades_contrato.index')) aria-current="page" @endif>Ver Lista</a></li>
+                    <li><a class="sidebar-sublink" href="{{ route('novedades_contrato.movimiento_novedades') }}" @if (request()->routeIs('novedades_contrato.movimiento_novedades')) aria-current="page" @endif>Movimientos</a></li>
+                </ul>
+            </div>
+        @endif
+
+        @if ($canTalento)
+            <div class="sidebar-group">
+                <a
+                    href="{{ route('otrosis.index') }}"
+                    class="sidebar-link"
+                    title="Otrosí"
+                    @if (request()->routeIs('otrosis.*', 'otrosi.*')) aria-current="page" @endif
+                >
+                    <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                    <span class="sidebar-item-label">Otrosí</span>
+                </a>
+            </div>
+
+            <div class="sidebar-group">
+                <button
+                    type="button"
+                    class="sidebar-group-trigger"
+                    title="Empleados"
+                    aria-expanded="{{ $openEmpleados ? 'true' : 'false' }}"
+                    aria-controls="nav-group-empleados"
+                >
+                    <span class="sidebar-trigger-main">
+                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="2" y="7" width="20" height="14" rx="2" />
+                            <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+                        </svg>
+                        <span class="sidebar-item-label">Empleados</span>
+                    </span>
+                    <svg class="sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+
+                <ul id="nav-group-empleados" class="sidebar-submenu" @if (! $openEmpleados) hidden @endif>
+                    <li><a class="sidebar-sublink" href="{{ route('empleado.perfil') }}" @if (request()->routeIs('empleado.perfil')) aria-current="page" @endif>Mi Perfil</a></li>
+                    <li><a class="sidebar-sublink" href="{{ route('empleados.index') }}" @if (request()->routeIs('empleados.index', 'empleados.create', 'empleados.edit')) aria-current="page" @endif>Ver empleados</a></li>
+                    <li><a class="sidebar-sublink" href="{{ route('prorrogas.index') }}" @if (request()->routeIs('prorrogas.*')) aria-current="page" @endif>Prórrogas</a></li>
+                    <li><a class="sidebar-sublink" href="{{ route('inasistencias.index') }}" @if (request()->routeIs('inasistencias.*')) aria-current="page" @endif>Inasistencias</a></li>
+                    <li><a class="sidebar-sublink" href="{{ route('suspensiones.index') }}" @if (request()->routeIs('suspensiones.*')) aria-current="page" @endif>Suspensiones</a></li>
+                </ul>
+            </div>
+
+            <a
+                href="{{ route('usuarios.index') }}"
+                class="sidebar-link"
+                title="Colaboradores"
+                @if (request()->routeIs('usuarios.*', 'register')) aria-current="page" @endif
+            >
+                <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+                <span class="sidebar-item-label">Colaboradores</span>
+            </a>
+        @endif
+    </nav>
+
+    <div class="sidebar-footer">
+        <button
+            id="sidebar-collapse-btn"
+            type="button"
+            class="sidebar-collapse-btn"
+            aria-expanded="true"
+            aria-label="Colapsar menú lateral"
+            title="Colapsar o expandir menú"
+        >
+            <svg class="sidebar-collapse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="11 17 6 12 11 7" />
+                <polyline points="18 17 13 12 18 7" />
+            </svg>
+            <span class="sidebar-collapse-label">Colapsar</span>
+        </button>
+
+        <form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: none;">
+            @csrf
+        </form>
+
+        <button
+            type="submit"
+            form="logout-form"
+            class="sidebar-logout-btn"
+            title="Salir del sistema"
+        >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span class="sidebar-item-label">Salir del Sistema</span>
+        </button>
+    </div>
+</aside>

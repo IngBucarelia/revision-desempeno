@@ -1,594 +1,525 @@
-<x-app-layout>
+@php
+    $user = Auth::user();
+    $roleId = (int) ($user->role_id ?? 0);
+    $roleName = $user->role->nombre ?? 'Usuario';
+    $fechaHoy = ucfirst(\Carbon\Carbon::now()->locale('es')->translatedFormat('l, j \d\e F'));
 
-<link rel="stylesheet" href="{{ asset('css/estilos.css') }}">
-<link rel="stylesheet" href="{{ asset('css/css_dascboard.css') }}">
+    $canRevision = in_array($roleId, [1, 2, 3, 4, 5, 9, 10, 11, 12, 13], true);
+    $canFaltas = in_array($roleId, [1, 2, 7, 9, 10, 11, 12, 13], true);
+    $canLlamados = in_array($roleId, [1, 2, 7, 9, 10, 11, 12, 13], true);
+    $canPersonal = in_array($roleId, [1, 2, 12], true);
+    $canGestacion = in_array($roleId, [1, 12], true);
 
-<x-appbar />
+    // Ruta de bandeja pendiente según rol
+    $pendingRevisionRoute = match (true) {
+        $roleId === 2 => route('revision_desempeno.lista.gh'),
+        in_array($roleId, [3, 11, 13], true) => route('revision_desempeno.lista.sst'),
+        in_array($roleId, [4, 10], true) => route('revision_desempeno.lista.jefe'),
+        in_array($roleId, [5, 12], true) => route('revision_desempeno.lista.gerencia'),
+        default => route('revision_desempeno.index'),
+    };
+@endphp
 
-<div class="contenedor-dashboard">
+<x-app-layout title="Panel General | Revisión de Desempeño" lang="es">
+    @push('head')
+        <link rel="stylesheet" href="{{ asset('css/dashboard-modern.css') }}?v={{ filemtime(public_path('css/dashboard-modern.css')) }}">
+    @endpush
 
-    {{-- SIDEBAR --}}
-    <x-sidebar />
+    <x-appbar section="Talento Humano" title="Panel General | Revisión de Desempeño" />
 
-    {{-- CONTENIDO --}}
-    <div class="dashboard-content">
+    <div class="contenedor-dashboard">
+        <x-sidebar />
 
-        {{-- HERO --}}
-        <div class="hero-dashboard">
+        <div class="app-dashboard">
+            {{-- HERO CORPORATIVO --}}
+            <section class="corp-hero" aria-labelledby="dashboard-hero-title">
+                <div class="corp-hero-grid">
+                    <div>
+                        <span class="corp-hero-badge">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                                <path d="M2 17l10 5 10-5" />
+                                <path d="M2 12l10 5 10-5" />
+                            </svg>
+                            <span>Gestión Corporativa · Palmas Oleaginosas Bucarelia S.A.S.</span>
+                        </span>
 
-            <div class="hero-overlay"></div>
+                        <h1 id="dashboard-hero-title" class="corp-hero-title">
+                            ¿Qué deseas gestionar hoy?
+                        </h1>
 
-            <div class="hero-content">
+                        <p class="corp-hero-subtitle">
+                            Bienvenido, {{ $user->name ?? 'Usuario' }}. Accede de forma directa a las evaluaciones de desempeño, procesos disciplinarios y administración de talento humano.
+                        </p>
+                    </div>
 
-                <span class="hero-badge">
-                    SISTEMA CORPORATIVO
-                </span>
+                    <div class="corp-hero-controls">
+                        <div class="corp-hero-chips">
+                            <span class="corp-hero-chip">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                                    <line x1="16" y1="2" x2="16" y2="6" />
+                                    <line x1="8" y1="2" x2="8" y2="6" />
+                                    <line x1="3" y1="10" x2="21" y2="10" />
+                                </svg>
+                                <span>{{ $fechaHoy }}</span>
+                            </span>
 
-                <h1>
-                    Revisión de Desempeño
-                </h1>
+                            <span class="corp-hero-chip">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                                    <circle cx="12" cy="7" r="4" />
+                                </svg>
+                                <span>{{ $roleName }}</span>
+                            </span>
+                        </div>
 
-                <p>
-                    Plataforma integral para la gestión disciplinaria,
-                    evaluaciones de desempeño y administración del talento humano.
-                </p>
+                        <search class="hero-search">
+                            <div class="hero-search-box">
+                                <svg class="hero-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="8" />
+                                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                                </svg>
+                                <input
+                                    id="dashboard-search"
+                                    type="search"
+                                    class="hero-search-input"
+                                    placeholder="Buscar módulo o acción (revisiones, faltas, empleados...)"
+                                    aria-label="Buscar módulo o acción"
+                                    autocomplete="off"
+                                    spellcheck="false"
+                                >
+                                <button
+                                    id="dashboard-search-clear"
+                                    type="button"
+                                    class="hero-search-clear"
+                                    aria-label="Limpiar búsqueda"
+                                    hidden
+                                >
+                                    ×
+                                </button>
+                            </div>
+                        </search>
+                    </div>
+                </div>
+            </section>
 
-            </div>
+            {{-- ACCESOS RÁPIDOS --}}
+            <section id="quick-access-section" class="corp-section" aria-labelledby="quick-access-heading">
+                <div class="corp-section-header">
+                    <h2 id="quick-access-heading" class="corp-section-title">Accesos Rápidos</h2>
+                    <p class="corp-section-meta">Consulta inmediata de uso diario</p>
+                </div>
 
+                <div class="corp-quick-grid">
+                    @if ($canPersonal)
+                        <a href="{{ route('revision_desempeno.create') }}" class="corp-quick-card" data-quick-card data-search-terms="nueva revision desempeno crear evaluacion">
+                            <span class="corp-quick-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 5v14" />
+                                    <path d="M5 12h14" />
+                                </svg>
+                            </span>
+                            <span class="corp-quick-label">Nueva Revisión</span>
+                        </a>
+                    @endif
+
+                    @if ($canRevision)
+                        <a href="{{ $pendingRevisionRoute }}" class="corp-quick-card" data-quick-card data-search-terms="pendientes revisiones gh sst jefe gerencia evaluar">
+                            <span class="corp-quick-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="8" y="2" width="8" height="4" rx="1" />
+                                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                                    <path d="m9 14 2 2 4-4" />
+                                </svg>
+                            </span>
+                            <span class="corp-quick-label">Pendientes Revisión</span>
+                        </a>
+                    @endif
+
+                    @if ($canFaltas)
+                        <a href="{{ route('faltas_disciplinarias.create') }}" class="corp-quick-card" data-quick-card data-search-terms="reportar falta disciplinaria descargos proceso">
+                            <span class="corp-quick-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                                    <line x1="12" y1="9" x2="12" y2="13" />
+                                    <line x1="12" y1="17" x2="12.01" y2="17" />
+                                </svg>
+                            </span>
+                            <span class="corp-quick-label">Reportar Falta</span>
+                        </a>
+                    @endif
+
+                    @if ($canLlamados)
+                        <a href="{{ route('llamados_atencion.create') }}" class="corp-quick-card" data-quick-card data-search-terms="nuevo llamado atencion recordatorio">
+                            <span class="corp-quick-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                                </svg>
+                            </span>
+                            <span class="corp-quick-label">Llamado de Atención</span>
+                        </a>
+                    @endif
+
+                    @if ($canPersonal)
+                        <a href="{{ route('empleados.index') }}" class="corp-quick-card" data-quick-card data-search-terms="empleados colaboradores trabajadores cedula">
+                            <span class="corp-quick-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                                    <circle cx="9" cy="7" r="4" />
+                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                                </svg>
+                            </span>
+                            <span class="corp-quick-label">Empleados</span>
+                        </a>
+                    @endif
+
+                    @if ($canGestacion)
+                        <a href="{{ route('gestacion.index') }}" class="corp-quick-card" data-quick-card data-search-terms="zona gestacion embarazo licencia maternidad">
+                            <span class="corp-quick-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 21s-7-4.35-9-9.5C1.5 7.7 4.2 4 8 4c2 0 3.4 1 4 2.2C12.6 5 14 4 16 4c3.8 0 6.5 3.7 5 7.5C19 16.65 12 21 12 21z" />
+                                </svg>
+                            </span>
+                            <span class="corp-quick-label">Zona Gestación</span>
+                        </a>
+                    @endif
+                </div>
+            </section>
+
+            {{-- MÓDULOS DE GESTIÓN --}}
+            <section class="corp-section" aria-labelledby="modules-heading">
+                <div class="corp-section-header">
+                    <h2 id="modules-heading" class="corp-section-title">Módulos de Gestión</h2>
+                    <p id="modules-count-label" class="corp-section-meta" role="status"></p>
+                </div>
+
+                <div class="corp-modules-grid">
+                    @if ($canRevision)
+                        <article class="corp-module-card" data-module-card data-search-terms="revision desempeno evaluacion gh sst jefe gerencia reporte filtros movimientos">
+                            <header class="module-card-header">
+                                <div class="module-card-title-wrap">
+                                    <span class="module-card-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="8" y="2" width="8" height="4" rx="1" />
+                                            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                                            <path d="m9 14 2 2 4-4" />
+                                        </svg>
+                                    </span>
+                                    <h3 class="module-card-title">Revisión de Desempeño</h3>
+                                </div>
+                                <span class="module-status-pill module-status-pill--emerald">Activo</span>
+                            </header>
+
+                            <ul class="module-links-list">
+                                @if ($canPersonal)
+                                    <li>
+                                        <a href="{{ route('revision_desempeno.index') }}" class="module-action-link">
+                                            <span>Ver todas las revisiones</span>
+                                            <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="{{ route('revision_desempeno.create') }}" class="module-action-link">
+                                            <span>Crear nueva revisión</span>
+                                            <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                        </a>
+                                    </li>
+                                @endif
+
+                                <li>
+                                    <a href="{{ $pendingRevisionRoute }}" class="module-action-link">
+                                        <span>Bandeja de pendientes</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+
+                                @if ($canPersonal)
+                                    <li>
+                                        <a href="{{ route('revision_desempeno.reporte') }}" class="module-action-link">
+                                            <span>Búsqueda y reportes PDF</span>
+                                            <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                        </a>
+                                    </li>
+                                @endif
+                            </ul>
+
+                            <footer class="module-card-footer">
+                                <a href="{{ route('RevisionDesempeno') }}" class="module-hub-link">
+                                    <span>Abrir panel del módulo</span>
+                                    <span aria-hidden="true">→</span>
+                                </a>
+                            </footer>
+                        </article>
+                    @endif
+
+                    @if ($canFaltas)
+                        <article class="corp-module-card" data-module-card data-search-terms="faltas disciplinarias descargos cuestionarios apelacion sancion reporte">
+                            <header class="module-card-header">
+                                <div class="module-card-title-wrap">
+                                    <span class="module-card-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                                            <line x1="12" y1="9" x2="12" y2="13" />
+                                            <line x1="12" y1="17" x2="12.01" y2="17" />
+                                        </svg>
+                                    </span>
+                                    <h3 class="module-card-title">Faltas Disciplinarias</h3>
+                                </div>
+                                <span class="module-status-pill module-status-pill--amber">Procesos</span>
+                            </header>
+
+                            <ul class="module-links-list">
+                                <li>
+                                    <a href="{{ route('faltas_disciplinarias.create') }}" class="module-action-link">
+                                        <span>Registrar nueva falta</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+                                @if (in_array($roleId, [1, 2], true))
+                                    <li>
+                                        <a href="{{ route('faltas_disciplinarias.index') }}" class="module-action-link">
+                                            <span>Por gestionar</span>
+                                            <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="{{ route('faltas_disciplinarias.enDescargos') }}" class="module-action-link">
+                                            <span>En descargos</span>
+                                            <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="{{ route('faltas.reporte') }}" class="module-action-link">
+                                            <span>Búsqueda y reportes PDF</span>
+                                            <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                        </a>
+                                    </li>
+                                @endif
+                            </ul>
+
+                            <footer class="module-card-footer">
+                                <a href="{{ route('FaltasDisciplinarias') }}" class="module-hub-link">
+                                    <span>Abrir zona disciplinaria</span>
+                                    <span aria-hidden="true">→</span>
+                                </a>
+                            </footer>
+                        </article>
+                    @endif
+
+                    @if ($canLlamados)
+                        <article class="corp-module-card" data-module-card data-search-terms="llamados atencion recordatorios recibido importar csv historial">
+                            <header class="module-card-header">
+                                <div class="module-card-title-wrap">
+                                    <span class="module-card-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                                        </svg>
+                                    </span>
+                                    <h3 class="module-card-title">Llamados y Recordatorios</h3>
+                                </div>
+                                <span class="module-status-pill module-status-pill--sky">Control</span>
+                            </header>
+
+                            <ul class="module-links-list">
+                                <li>
+                                    <a href="{{ route('llamados_atencion.create') }}" class="module-action-link">
+                                        <span>Crear llamado de atención</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+                                @if (in_array($roleId, [1, 2], true))
+                                    <li>
+                                        <a href="{{ route('llamados_atencion.index') }}" class="module-action-link">
+                                            <span>Listado de llamados</span>
+                                            <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="{{ route('llamados_atencion.buscar') }}" class="module-action-link">
+                                            <span>Buscar por trabajador</span>
+                                            <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="{{ route('llamados.reporte') }}" class="module-action-link">
+                                            <span>Búsqueda y reportes PDF</span>
+                                            <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                        </a>
+                                    </li>
+                                @endif
+                            </ul>
+
+                            <footer class="module-card-footer">
+                                <a href="{{ route('llamados_atencion.index') }}" class="module-hub-link">
+                                    <span>Ver llamados y recordatorios</span>
+                                    <span aria-hidden="true">→</span>
+                                </a>
+                            </footer>
+                        </article>
+                    @endif
+
+                    @if ($canPersonal)
+                        <article class="corp-module-card" data-module-card data-search-terms="empleados colaboradores usuarios perfil rol importar">
+                            <header class="module-card-header">
+                                <div class="module-card-title-wrap">
+                                    <span class="module-card-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                                            <circle cx="9" cy="7" r="4" />
+                                            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                                        </svg>
+                                    </span>
+                                    <h3 class="module-card-title">Colaboradores y Empleados</h3>
+                                </div>
+                                <span class="module-status-pill module-status-pill--emerald">Personal</span>
+                            </header>
+
+                            <ul class="module-links-list">
+                                <li>
+                                    <a href="{{ route('empleados.index') }}" class="module-action-link">
+                                        <span>Ver empleados</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="{{ route('empleados.create') }}" class="module-action-link">
+                                        <span>Registrar nuevo empleado</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="{{ route('empleado.perfil') }}" class="module-action-link">
+                                        <span>Mi perfil laboral</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="{{ route('usuarios.index') }}" class="module-action-link">
+                                        <span>Colaboradores</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+                            </ul>
+
+                            <footer class="module-card-footer">
+                                <a href="{{ route('EmpleadosColaboradores') }}" class="module-hub-link">
+                                    <span>Abrir gestión de personal</span>
+                                    <span aria-hidden="true">→</span>
+                                </a>
+                            </footer>
+                        </article>
+
+                        <article class="corp-module-card" data-module-card data-search-terms="otrosi novedades contrato prorrogas inasistencias suspensiones">
+                            <header class="module-card-header">
+                                <div class="module-card-title-wrap">
+                                    <span class="module-card-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                            <polyline points="14 2 14 8 20 8" />
+                                            <line x1="16" y1="13" x2="8" y2="13" />
+                                            <line x1="16" y1="17" x2="8" y2="17" />
+                                        </svg>
+                                    </span>
+                                    <h3 class="module-card-title">Contratos y Novedades</h3>
+                                </div>
+                                <span class="module-status-pill module-status-pill--teal">Contratos</span>
+                            </header>
+
+                            <ul class="module-links-list">
+                                <li>
+                                    <a href="{{ route('otrosis.index') }}" class="module-action-link">
+                                        <span>Listado de Otrosí</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+                                @if ($canGestacion)
+                                    <li>
+                                        <a href="{{ route('novedades_contrato.index') }}" class="module-action-link">
+                                            <span>Novedades de contrato</span>
+                                            <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                        </a>
+                                    </li>
+                                @endif
+                                <li>
+                                    <a href="{{ route('prorrogas.index') }}" class="module-action-link">
+                                        <span>Prórrogas</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="{{ route('inasistencias.index') }}" class="module-action-link">
+                                        <span>Inasistencias y ausencias</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+                            </ul>
+
+                            <footer class="module-card-footer">
+                                <a href="{{ route('suspensiones.index') }}" class="module-hub-link">
+                                    <span>Ver suspensiones</span>
+                                    <span aria-hidden="true">→</span>
+                                </a>
+                            </footer>
+                        </article>
+                    @endif
+
+                    @if ($canGestacion)
+                        <article class="corp-module-card" data-module-card data-search-terms="zona gestacion maternidad embarazo licencia">
+                            <header class="module-card-header">
+                                <div class="module-card-title-wrap">
+                                    <span class="module-card-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M12 21s-7-4.35-9-9.5C1.5 7.7 4.2 4 8 4c2 0 3.4 1 4 2.2C12.6 5 14 4 16 4c3.8 0 6.5 3.7 5 7.5C19 16.65 12 21 12 21z" />
+                                        </svg>
+                                    </span>
+                                    <h3 class="module-card-title">Zona de Gestación</h3>
+                                </div>
+                                <span class="module-status-pill module-status-pill--emerald">Bienestar</span>
+                            </header>
+
+                            <ul class="module-links-list">
+                                <li>
+                                    <a href="{{ route('gestacion.index') }}" class="module-action-link">
+                                        <span>Ver registros activos</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="{{ route('gestacion.create') }}" class="module-action-link">
+                                        <span>Registrar nuevo estado</span>
+                                        <svg class="module-action-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" /></svg>
+                                    </a>
+                                </li>
+                            </ul>
+
+                            <footer class="module-card-footer">
+                                <a href="{{ route('gestacion.index') }}" class="module-hub-link">
+                                    <span>Ir a Zona Gestación</span>
+                                    <span aria-hidden="true">→</span>
+                                </a>
+                            </footer>
+                        </article>
+                    @endif
+                </div>
+
+                <div id="dashboard-empty-state" class="dashboard-empty-state" role="status" aria-live="polite" hidden>
+                    <p>No se encontraron módulos ni accesos que coincidan con tu búsqueda.</p>
+                    <button id="dashboard-reset-search" type="button" class="dashboard-reset-btn">
+                        Mostrar todos los módulos
+                    </button>
+                </div>
+            </section>
         </div>
-
-        {{-- GRID --}}
-        <div class="dashboard-grid">
-
-            {{-- REVISIONES --}}
-            @if(auth()->user()->role_id == 10 || auth()->user()->role_id == 1 || auth()->user()->role_id == 11 || auth()->user()->role_id == 12 || auth()->user()->role_id == 13)
-
-            <div class="dashboard-card">
-
-                <div class="card-top">
-
-                    <div class="card-icon">
-                        📋
-                    </div>
-
-                    <span class="status-card">
-                        ACTIVO
-                    </span>
-
-                </div>
-
-                <img src="{{ asset('images/revisiondesempeno.png') }}"
-                     class="card-image"
-                     alt="Revision">
-
-                <div class="card-body">
-
-                    <h3>
-                        Revisión de Desempeño
-                    </h3>
-
-                    <p>
-                        Gestión de evaluaciones, seguimiento y aprobación de desempeño.
-                    </p>
-
-                </div>
-
-                <a href="{{ route('RevisionDesempeno') }}"
-                   class="card-button">
-
-                    Ingresar al módulo
-
-                </a>
-
-            </div>
-
-            @endif
-
-            {{-- FALTAS --}}
-            @if(auth()->user()->role_id == 10 || auth()->user()->role_id == 9 || auth()->user()->role_id == 1 || auth()->user()->role_id == 11 || auth()->user()->role_id == 12|| auth()->user()->role_id == 13)
-
-            <div class="dashboard-card">
-
-                <div class="card-top">
-
-                    <div class="card-icon">
-                        ⚠️
-                    </div>
-
-                    <span class="status-card warning">
-                        PROCESOS
-                    </span>
-
-                </div>
-
-                <img src="{{ asset('images/llamados.jpg') }}"
-                     class="card-image"
-                     alt="Faltas">
-
-                <div class="card-body">
-
-                    <h3>
-                        Faltas Disciplinarias
-                    </h3>
-
-                    <p>
-                        Administración y control de procesos disciplinarios internos.
-                    </p>
-
-                </div>
-
-                <a href="{{ route('FaltasDisciplinarias') }}"
-                   class="card-button">
-
-                    Ingresar al módulo
-
-                </a>
-
-            </div>
-
-            {{-- RECORDATORIOS --}}
-            <div class="dashboard-card">
-
-                <div class="card-top">
-
-                    <div class="card-icon">
-                        📨
-                    </div>
-
-                    <span class="status-card info">
-                        CONTROL
-                    </span>
-
-                </div>
-
-                <img src="{{ asset('images/recordatorios.jpg') }}"
-                     class="card-image"
-                     alt="Recordatorios">
-
-                <div class="card-body">
-
-                    <h3>
-                        Recordatorios y Llamados
-                    </h3>
-
-                    <p>
-                        Gestión de notificaciones, llamados de atención y seguimientos.
-                    </p>
-
-                </div>
-
-                <a href="{{ route('llamados_atencion.index') }}"
-                   class="card-button">
-
-                    Ingresar al módulo
-
-                </a>
-
-            </div>
-
-            @endif
-
-            {{-- EMPLEADOS --}}
-            @if (auth()->user()->role_id == 1 || auth()->user()->role_id == 2)
-
-            <div class="dashboard-card">
-
-                <div class="card-top">
-
-                    <div class="card-icon">
-                        👥
-                    </div>
-
-                    <span class="status-card success">
-                        PERSONAL
-                    </span>
-
-                </div>
-
-                <img src="{{ asset('images/colaboradores.jpg') }}"
-                     class="card-image"
-                     alt="Usuarios">
-
-                <div class="card-body">
-
-                    <h3>
-                        Colaboradores y Empleados
-                    </h3>
-
-                    <p>
-                        Administración integral de colaboradores y empleados activos.
-                    </p>
-
-                </div>
-
-                <a href="{{ route('EmpleadosColaboradores') }}"
-                   class="card-button">
-
-                    Ingresar al módulo
-
-                </a>
-
-            </div>
-
-            @endif
-
-        </div>
-
     </div>
 
-</div>
+    <x-footer :legacy-styles="false" />
 
-<x-footer />
-
+    @push('scripts')
+        <script src="{{ asset('js/dashboard-modern.js') }}?v={{ filemtime(public_path('js/dashboard-modern.js')) }}" defer></script>
+    @endpush
 </x-app-layout>
-
-<style>
-
-/* =========================================
-   CONTENEDOR GENERAL
-========================================= */
-
-.contenedor-dashboard{
-
-    display:flex;
-
-    min-height:100vh;
-}
-
-/* =========================================
-   CONTENIDO
-========================================= */
-
-.dashboard-content{
-
-    flex:1;
-
-    padding:30px;
-
-    background:transparent !important;
-}
-
-/* =========================================
-   HERO
-========================================= */
-
-.hero-dashboard{
-
-    position:relative;
-
-    overflow:hidden;
-
-    border-radius:28px;
-
-    padding:50px;
-
-    margin-bottom:35px;
-
-    background:
-    linear-gradient(
-        135deg,
-        rgba(8,18,8,0.92),
-        rgba(15,30,15,0.92)
-    );
-
-    border:
-    1px solid rgba(88,255,88,0.06);
-
-    backdrop-filter:blur(10px);
-
-    box-shadow:
-    0 10px 35px rgba(0,0,0,0.35);
-}
-
-.hero-overlay{
-
-    position:absolute;
-
-    inset:0;
-
-    background:
-    radial-gradient(
-        circle at top right,
-        rgba(65,160,65,0.18),
-        transparent 40%
-    );
-}
-
-.hero-content{
-
-    position:relative;
-
-    z-index:2;
-}
-
-.hero-badge{
-
-    display:inline-block;
-
-    padding:10px 18px;
-
-    border-radius:30px;
-
-    margin-bottom:18px;
-
-    background:
-    rgba(88,255,88,0.10);
-
-    color:#9dff9d;
-
-    font-size:12px;
-
-    font-weight:700;
-
-    letter-spacing:1px;
-}
-
-.hero-dashboard h1{
-
-    color:white;
-
-    font-size:42px;
-
-    font-weight:800;
-
-    margin-bottom:15px;
-}
-
-.hero-dashboard p{
-
-    max-width:700px;
-
-    color:#b7c7b7;
-
-    font-size:16px;
-
-    line-height:1.7;
-}
-
-/* =========================================
-   GRID
-========================================= */
-
-.dashboard-grid{
-
-    display:grid;
-
-    grid-template-columns:
-    repeat(auto-fit,minmax(320px,1fr));
-
-    gap:28px;
-}
-
-/* =========================================
-   CARDS
-========================================= */
-
-.dashboard-card{
-
-    border-radius:26px;
-
-    overflow:hidden;
-
-    background:
-    linear-gradient(
-        180deg,
-        rgba(13,25,13,0.96),
-        rgba(8,15,8,0.96)
-    );
-
-    border:
-    1px solid rgba(255,255,255,0.04);
-
-    box-shadow:
-    0 12px 28px rgba(0,0,0,0.35);
-
-    transition:.35s;
-}
-
-.dashboard-card:hover{
-
-    transform:
-    translateY(-6px);
-
-    border-color:
-    rgba(88,255,88,0.16);
-
-    box-shadow:
-    0 18px 35px rgba(0,0,0,0.45);
-}
-
-/* =========================================
-   CARD TOP
-========================================= */
-
-.card-top{
-
-    display:flex;
-
-    justify-content:space-between;
-
-    align-items:center;
-
-    padding:20px 22px;
-}
-
-.card-icon{
-
-    width:55px;
-
-    height:55px;
-
-    border-radius:16px;
-
-    display:flex;
-
-    align-items:center;
-
-    justify-content:center;
-
-    font-size:24px;
-
-    background:
-    linear-gradient(
-        135deg,
-        #1f471f,
-        #102710
-    );
-}
-
-.status-card{
-
-    padding:8px 14px;
-
-    border-radius:30px;
-
-    font-size:11px;
-
-    font-weight:700;
-
-    letter-spacing:.5px;
-
-    background:
-    rgba(88,255,88,0.12);
-
-    color:#8fff8f;
-}
-
-.status-card.warning{
-
-    background:
-    rgba(255,193,7,0.12);
-
-    color:#ffd76f;
-}
-
-.status-card.info{
-
-    background:
-    rgba(13,110,253,0.14);
-
-    color:#87b7ff;
-}
-
-.status-card.success{
-
-    background:
-    rgba(25,135,84,0.16);
-
-    color:#7dffb0;
-}
-
-/* =========================================
-   IMAGE
-========================================= */
-
-.card-image{
-
-    width:100%;
-
-    height:220px;
-
-    object-fit:cover;
-
-    border-top:
-    1px solid rgba(255,255,255,0.03);
-
-    border-bottom:
-    1px solid rgba(255,255,255,0.03);
-}
-
-/* =========================================
-   BODY
-========================================= */
-
-.card-body{
-
-    padding:24px;
-}
-
-.card-body h3{
-
-    color:white;
-
-    font-size:24px;
-
-    margin-bottom:12px;
-
-    font-weight:700;
-}
-
-.card-body p{
-
-    color:#b9c7b9;
-
-    line-height:1.7;
-
-    font-size:14px;
-}
-
-/* =========================================
-   BOTON
-========================================= */
-
-.card-button{
-
-    display:flex;
-
-    align-items:center;
-
-    justify-content:center;
-
-    text-decoration:none;
-
-    height:58px;
-
-    color:white;
-
-    font-weight:700;
-
-    background:
-    linear-gradient(
-        90deg,
-        #245224,
-        #173517
-    );
-
-    transition:.3s;
-}
-
-.card-button:hover{
-
-    color:white;
-
-    background:
-    linear-gradient(
-        90deg,
-        #2f6b2f,
-        #1d471d
-    );
-}
-
-/* =========================================
-   RESPONSIVE
-========================================= */
-
-@media(max-width:768px){
-
-    .dashboard-content{
-
-        padding:20px;
-    }
-
-    .hero-dashboard{
-
-        padding:30px;
-    }
-
-    .hero-dashboard h1{
-
-        font-size:30px;
-    }
-
-}
-
-</style>

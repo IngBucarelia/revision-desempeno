@@ -8,7 +8,15 @@ use Illuminate\View\View;
 class AppLayout extends Component
 {
     /**
-     * Get the view / contents that represents the component.
+     * Create a new component instance.
+     */
+    public function __construct(
+        public string $title = 'Revisión de Desempeño',
+        public ?string $lang = null,
+    ) {}
+
+    /**
+     * Get the view / contents that represent the component.
      */
     public function render(): View
     {

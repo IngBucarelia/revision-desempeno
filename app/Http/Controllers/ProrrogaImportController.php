@@ -2,130 +2,193 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Prorroga;
+use App\Http\Controllers\Concerns\ReadsSpreadsheet;
 use App\Models\Empleado;
+use App\Models\Prorroga;
 use Illuminate\Http\Request;
-use PhpOffice\PhpSpreadsheet\IOFactory;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class ProrrogaImportController extends Controller
 {
+    use ReadsSpreadsheet;
+
+    /**
+     * @var array<int, string>
+     */
+    private const REQUIRED_COLUMNS = [
+        'codigo',
+        'cedula',
+        'inicio_prorroga',
+        'vence_prorroga',
+    ];
+
     public function showForm()
     {
-        return view('prorrogas.importar');
+        return redirect()->route('prorrogas.index', ['importar' => 1]);
     }
 
     public function import(Request $request)
     {
         $request->validate([
-            'archivo' => 'required|mimes:xlsx,csv'
+            'archivo' => ['required', 'file', 'extensions:xlsx,csv', 'max:10240'],
+        ], [
+            'archivo.required' => 'Selecciona el archivo de Excel o CSV.',
+            'archivo.file' => 'El archivo no se pudo leer. Inténtalo de nuevo.',
+            'archivo.extensions' => 'El archivo debe tener formato .xlsx o .csv.',
+            'archivo.max' => 'El archivo no puede superar los 10 MB.',
         ]);
 
         $archivo = $request->file('archivo');
-        $extension = $archivo->getClientOriginalExtension();
-
-        if ($extension === 'csv') {
-            $data = array_map('str_getcsv', file($archivo));
-        } else {
-            $data = IOFactory::load($archivo)->getActiveSheet()->toArray();
-        }
-
-        if (count($data) < 2) {
-            return back()->with('error', 'El archivo no contiene datos.');
-        }
-
-        $encabezado = array_map('trim', array_map('strtolower', $data[0]));
-        unset($data[0]);
-
-        $creados = 0;
-        $actualizados = 0;
-        $omitidos = 0;
-        $errores = [];
-
-        DB::beginTransaction();
+        $extension = strtolower((string) $archivo->getClientOriginalExtension());
 
         try {
-            foreach ($data as $index => $fila) {
+            $rows = $this->readSpreadsheetRows($archivo->getRealPath(), $extension);
+        } catch (Throwable $e) {
+            return $this->fail([
+                'No se pudo leer el archivo. Verifica que sea un Excel (.xlsx) o CSV válido y que no esté dañado.',
+            ]);
+        }
 
-                $filaNumero = $index + 2; // Excel real
+        if (count($rows) < 2) {
+            return $this->fail([
+                'El archivo debe tener una fila de encabezados y al menos una fila con datos.',
+            ]);
+        }
 
-                if (count($fila) !== count($encabezado)) {
-                    $errores[] = "Fila {$filaNumero}: número de columnas incorrecto";
-                    $omitidos++;
-                    continue;
-                }
+        $headerRow = array_shift($rows);
+        $map = $this->mapHeaders($headerRow, self::REQUIRED_COLUMNS);
 
-                $registro = array_combine($encabezado, $fila);
+        if ($map['missing'] !== []) {
+            return $this->fail([
+                'Faltan columnas obligatorias en el encabezado: ' . implode(', ', $map['missing']) . '.',
+            ]);
+        }
 
-                if (empty($registro['codigo']) || empty($registro['cedula'])) {
-                    $errores[] = "Fila {$filaNumero}: código o cédula vacíos";
-                    $omitidos++;
-                    continue;
-                }
+        $errors = [];
+        $imported = 0;
 
-                // VALIDAR EXISTENCIA DEL EMPLEADO
-                $empleadoExiste = Empleado::where('codigo', $registro['cedula'])->exists();
+        foreach ($rows as $offset => $row) {
+            $rowNumber = $offset + 2;
+            $record = [];
 
-                if (!$empleadoExiste) {
-                    $errores[] = "Fila {$filaNumero}: la cédula {$registro['cedula']} no existe en empleados";
-                    $omitidos++;
-                    continue;
-                }
-
-                $existe = Prorroga::where('codigo', $registro['codigo'])->exists();
-
-                Prorroga::updateOrCreate(
-                    ['codigo' => $registro['codigo']],
-                    [
-                        'cedula'                     => $registro['cedula'],
-                        'preaviso'                   => $registro['preaviso'] ?? null,
-                        'fecha_preaviso'             => $this->validarFecha($registro['fecha_preaviso'] ?? null),
-                        'inicio_prorroga'            => $this->validarFecha($registro['inicio_prorroga'] ?? null),
-                        'vence_prorroga'             => $this->validarFecha($registro['vence_prorroga'] ?? null),
-                        'causa_terminacion_contrato' => $registro['causa_terminacion_contrato'] ?? null,
-                    ]
-                );
-
-                $existe ? $actualizados++ : $creados++;
+            foreach ($map['indexes'] as $key => $index) {
+                $record[$key] = $row[$index] ?? null;
             }
 
-            DB::commit();
+            if ($this->rowIsEmpty($record)) {
+                continue;
+            }
 
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return back()->with('error', 'Error general: ' . $e->getMessage());
+            $result = $this->importRow($record, $rowNumber);
+
+            if (isset($result['error'])) {
+                $errors[] = $result['error'];
+                continue;
+            }
+
+            $imported++;
         }
 
-        // GENERAR ARCHIVO DE ERRORES SI EXISTEN
-        $archivoErrores = null;
-
-        if (count($errores)) {
-            $archivoErrores = 'errores_prorrogas_' . now()->format('Ymd_His') . '.txt';
-            Storage::disk('public')->put($archivoErrores, implode(PHP_EOL, $errores));
+        if ($errors !== []) {
+            return redirect()
+                ->route('prorrogas.index')
+                ->with('import_errors', array_slice($errors, 0, 25))
+                ->with('import_error_count', count($errors))
+                ->with('import_imported', $imported)
+                ->with('import_modal', true);
         }
 
-        return redirect()->route('prorrogas.importar.form')->with([
-            'success' => 'Importación finalizada correctamente.',
-            'resumen' => [
-                'creados'      => $creados,
-                'actualizados' => $actualizados,
-                'omitidos'     => $omitidos,
-            ],
-            'archivoErrores' => $archivoErrores
-        ]);
+        if ($imported === 0) {
+            return $this->fail([
+                'No se encontraron filas con datos para importar. Revisa que el archivo no esté vacío.',
+            ]);
+        }
+
+        return redirect()
+            ->route('prorrogas.index')
+            ->with('success', "Se importaron {$imported} prórroga(s) correctamente.");
     }
 
-    private function validarFecha($fecha)
+    /**
+     * @param  array<string, mixed>  $record
+     * @return array{error?: string, ok?: bool}
+     */
+    private function importRow(array $record, int $rowNumber): array
     {
-        if (empty($fecha)) {
-            return null;
+        $codigo = strtoupper($this->normalizeString($record['codigo'] ?? null));
+
+        if ($codigo === '') {
+            return ['error' => "Fila {$rowNumber}: el código de la prórroga está vacío."];
+        }
+
+        $cedula = $this->normalizeString($record['cedula'] ?? null);
+
+        if ($cedula === '') {
+            return ['error' => "Fila {$rowNumber}: la cédula está vacía."];
+        }
+
+        if (! Empleado::where('codigo', $cedula)->exists()) {
+            return ['error' => "Fila {$rowNumber}: la cédula {$cedula} no existe en empleados."];
+        }
+
+        $inicio = $this->parseDateValue($record['inicio_prorroga'] ?? null);
+
+        if ($inicio === null) {
+            return ['error' => "Fila {$rowNumber}: la fecha de inicio no es válida. Usa el formato AAAA-MM-DD."];
+        }
+
+        $vence = $this->parseDateValue($record['vence_prorroga'] ?? null);
+
+        if ($vence === null) {
+            return ['error' => "Fila {$rowNumber}: la fecha de vencimiento no es válida. Usa el formato AAAA-MM-DD."];
+        }
+
+        if ($vence < $inicio) {
+            return ['error' => "Fila {$rowNumber}: la fecha de vencimiento no puede ser anterior al inicio."];
+        }
+
+        $existing = Prorroga::where('codigo', $codigo)->first();
+        $preaviso = $this->parseBoolValue($record['preaviso'] ?? null);
+        $estado = $this->parseBoolValue($record['estado'] ?? null);
+        $causa = trim((string) ($record['causa_terminacion_contrato'] ?? ''));
+
+        $attributes = [
+            'cedula' => $cedula,
+            'fecha_preaviso' => $this->parseDateValue($record['fecha_preaviso'] ?? null),
+            'inicio_prorroga' => $inicio,
+            'vence_prorroga' => $vence,
+            'causa_terminacion_contrato' => $causa !== '' ? $causa : null,
+        ];
+
+        if ($preaviso !== null) {
+            $attributes['preaviso'] = $preaviso ? 1 : 0;
+        } elseif ($existing === null) {
+            $attributes['preaviso'] = 0;
+        }
+
+        if ($estado !== null) {
+            $attributes['estado'] = $estado ? 1 : 0;
         }
 
         try {
-            return date('Y-m-d', strtotime($fecha));
-        } catch (\Exception $e) {
-            return null;
+            Prorroga::updateOrCreate(['codigo' => $codigo], $attributes);
+        } catch (Throwable $e) {
+            return ['error' => "Fila {$rowNumber}: no se pudo guardar el registro ({$e->getMessage()})."];
         }
+
+        return ['ok' => true];
+    }
+
+    /**
+     * @param  array<int, string>  $errors
+     */
+    private function fail(array $errors)
+    {
+        return redirect()
+            ->route('prorrogas.index')
+            ->with('import_errors', $errors)
+            ->with('import_error_count', count($errors))
+            ->with('import_imported', 0)
+            ->with('import_modal', true);
     }
 }

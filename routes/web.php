@@ -1,3 +1,4 @@
+
 <?php
 use App\Http\Controllers\DeployController;
 use App\Http\Controllers\AdminController;
@@ -138,6 +139,7 @@ Route::middleware(['auth'])->group(function () {
 
     // rutas para manejo de usuarios por medio de la aplicacion
     Route::get('/usuarios', [UserController::class, 'index'])->name('usuarios.index');
+    Route::post('/usuarios', [UserController::class, 'store'])->name('usuarios.store');
 
     Route::get('/usuarios/{id}', [UserController::class, 'show'])->name('usuarios.show');
     Route::get('/usuarios/{id}/edit', [UserController::class, 'edit'])->name('usuarios.edit');
@@ -216,6 +218,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/procesos/importar', [ProcesoDisciplinarioImportController::class, 'import'])->name('procesos.importar');
 
     Route::get('/empleados/importar', [EmpleadoImportController::class, 'showForm'])->name('empleados.importar.form');
+    Route::get('/empleados/importar/plantilla', [EmpleadoImportController::class, 'plantilla'])->name('empleados.importar.plantilla');
     Route::post('/empleados/importar', [EmpleadoImportController::class, 'import'])->name('empleados.importar');
 
     //Route::resource('empleados', EmpleadoController::class);

@@ -12,85 +12,173 @@ use App\Models\EntidadCajaComp;
 use App\Models\EntidadArp;
 use App\Models\Banco;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class EmpleadoController extends Controller
 {
     public function index(Request $request)
     {
-        $query = $request->input('search');
+        $search = trim((string) $request->input('search', ''));
+        $rol = trim((string) $request->input('rol', ''));
 
-        $empleados = Empleado::where('estado', 1) // Mostrar solo activos
-            ->when($query, function ($q) use ($query) {
-                $q->where('nombre', 'LIKE', "%$query%")
-                ->orWhere('correo', 'LIKE', "%$query%")
-                ->orWhere('codigo', 'LIKE', "%$query%")
-                ->orWhere('telefono', 'LIKE', "%$query%");
+        $empleados = Empleado::query()
+            ->where('estado', 1)
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('nombre', 'LIKE', "%{$search}%")
+                        ->orWhere('correo', 'LIKE', "%{$search}%")
+                        ->orWhere('codigo', 'LIKE', "%{$search}%")
+                        ->orWhere('telefono', 'LIKE', "%{$search}%")
+                        ->orWhere('labor', 'LIKE', "%{$search}%")
+                        ->orWhere('rol', 'LIKE', "%{$search}%");
+                });
             })
-            ->latest()
-            ->paginate(7);
+            ->when($rol !== '', fn ($query) => $query->where('rol', $rol))
+            ->orderBy('nombre')
+            ->paginate(12)
+            ->withQueryString();
 
-        if ($request->ajax()) {
-            return view('empleados.index', compact('empleados'))->render();
-        }
+        $empleados->withPath(route('empleados.index'));
 
-        return view('empleados.index', compact('empleados'));
+        $roles = Empleado::query()
+            ->where('estado', 1)
+            ->whereNotNull('rol')
+            ->where('rol', '<>', '')
+            ->distinct()
+            ->orderBy('rol')
+            ->pluck('rol');
+
+        $labores = Empleado::query()
+            ->where('estado', 1)
+            ->whereNotNull('labor')
+            ->where('labor', '<>', '')
+            ->distinct()
+            ->orderBy('labor')
+            ->pluck('labor');
+
+        $estadosCiviles = Empleado::query()
+            ->where('estado', 1)
+            ->whereNotNull('estado_civil')
+            ->where('estado_civil', '<>', '')
+            ->distinct()
+            ->orderBy('estado_civil')
+            ->pluck('estado_civil');
+
+        $jefeIds = Empleado::query()
+            ->whereNotNull('id_jefe')
+            ->where('id_jefe', '<>', '')
+            ->distinct()
+            ->pluck('id_jefe');
+
+        $jefes = Empleado::query()
+            ->where(function ($query) use ($jefeIds) {
+                $query->whereIn('id', $jefeIds)
+                    ->orWhere(function ($query) {
+                        $query->where('estado', 1)
+                            ->where(function ($query) {
+                                $query->where('rol', 'like', '%jefe%')
+                                    ->orWhere('rol', 'like', '%gerente%')
+                                    ->orWhere('rol', 'like', '%director%')
+                                    ->orWhere('rol', 'like', '%coordinador%')
+                                    ->orWhere('rol', 'like', '%supervisor%')
+                                    ->orWhere('rol', 'like', '%mayordomo%');
+                            });
+                    });
+            })
+            ->orderBy('nombre')
+            ->get(['id', 'codigo', 'nombre', 'rol', 'estado']);
+
+        $totalActivos = Empleado::where('estado', 1)->count();
+        $totalRoles = $roles->count();
+        $totalLabores = $labores->count();
+        $conJefe = Empleado::where('estado', 1)
+            ->whereNotNull('id_jefe')
+            ->where('id_jefe', '<>', '')
+            ->count();
+
+        $jefeNames = Empleado::query()
+            ->whereIn('id', $empleados->pluck('id_jefe')->filter()->unique())
+            ->pluck('nombre', 'id');
+
+        $editId = session('edit_empleado_id') ?? $request->input('editar');
+        $editEmpleado = $editId ? Empleado::find($editId) : null;
+
+        return view('empleados.index', compact(
+            'empleados',
+            'roles',
+            'labores',
+            'estadosCiviles',
+            'jefes',
+            'jefeNames',
+            'totalActivos',
+            'totalRoles',
+            'totalLabores',
+            'conJefe',
+            'search',
+            'rol',
+            'editEmpleado'
+        ));
     }
 
-    public function create()
-{
-    $empleados = Empleado::all(); // 🔹 trae todos los empleados
-    return view('empleados.create', compact('empleados'));
-}
-
+    public function create(Request $request)
+    {
+        return $this->index($request->merge(['nuevo' => 1]));
+    }
 
     public function store(Request $request)
-{
-    $request->validate([
-        // Validamos que el código (cédula) sea único en la tabla empleados
-        'codigo' => 'required|unique:empleados,codigo', 
-        'nombre' => 'required|string|max:255',
-        'fecha_ingreso' => 'required|date',
-        'periodo_prueba' => 'required|string|max:20',            
-        'numero_contrato' => 'required|string|max:50',
-        'correo' => 'required|email|unique:empleados,correo',
-        'telefono' => 'required|string|max:20',
-        'labor' => 'required|string|max:50',
-        'estado_civil' => 'required|string|max:20',
-        'id_jefe' => 'required|string|max:50',
-        'estado' => 'required|string|max:50',
-    ], [
-        // Mensajes personalizados
-        'codigo.unique' => 'Ya existe un registro con este número de documento.',
-        'correo.unique' => 'Este correo electrónico ya está registrado con otro empleado.',
-    ]);
+    {
+        $validated = $request->validateWithBag(
+            'create',
+            $this->rules(),
+            $this->validationMessages()
+        );
 
-    Empleado::create($request->all());
+        $empleado = new Empleado($validated);
+        $empleado->estado = 1;
+        $empleado->save();
 
-    return redirect()->route('empleados.create')->with('success', 'Empleado registrado correctamente.');
-}
-    public function edit($id)
+        return redirect()
+            ->route('empleados.index')
+            ->with('success', 'Empleado registrado correctamente.');
+    }
+
+    public function edit(Request $request, $id)
+    {
+        return $this->index($request->merge(['editar' => $id]));
+    }
+
+    public function update(Request $request, $id)
     {
         $empleado = Empleado::findOrFail($id);
 
-        // Incluye al jefe actual aunque su rol no sea exactamente 'jefe_inmediato'
-        $jefe_inmediato = Empleado::where('id', '!=', $empleado->id)
-                            ->where(function ($query) use ($empleado) {
-                                $query->where('rol', 'jefe_inmediato')
-                                    ->orWhere('id', $empleado->id_jefe); // asegurar que esté incluido
-                            })
-                            ->get();
+        $validator = Validator::make(
+            $request->all(),
+            $this->rules($empleado),
+            $this->validationMessages()
+        );
 
-        return view('empleados.edit', compact('empleado', 'jefe_inmediato'));
-    }
-
-
-    public function update(Request $request, $id)
-        {
-            $empleado = Empleado::findOrFail($id);
-            $empleado->update($request->all());
-
-            return redirect()->route('empleados.index')->with('success', 'Empleado actualizado correctamente');
+        if ($validator->fails()) {
+            return redirect()
+                ->back()
+                ->withErrors($validator, 'edit')
+                ->withInput()
+                ->with('edit_empleado_id', $empleado->id);
         }
+
+        $data = $validator->validated();
+
+        if (array_key_exists('id_jefe', $data) && ($data['id_jefe'] === null || $data['id_jefe'] === '')) {
+            // No se borra la referencia existente si el formulario no envía un jefe.
+            unset($data['id_jefe']);
+        }
+
+        $empleado->update($data);
+
+        return redirect()
+            ->route('empleados.index')
+            ->with('success', 'Empleado actualizado correctamente.');
+    }
 
     public function destroy($id)
     {
@@ -98,7 +186,82 @@ class EmpleadoController extends Controller
         $empleado->estado = 0;
         $empleado->save();
 
-        return redirect()->route('empleados.index')->with('success', 'Empleado Eliminado correctamente.');
+        return redirect()
+            ->route('empleados.index')
+            ->with('success', 'Empleado eliminado correctamente.');
+    }
+
+    /**
+     * Reglas de validación compartidas por creación y edición de empleados.
+     *
+     * @return array<string, mixed>
+     */
+    private function rules(?Empleado $empleado = null): array
+    {
+        $id = $empleado?->id;
+
+        return [
+            'codigo' => ['required', 'string', 'max:20', Rule::unique('empleados', 'codigo')->ignore($id)],
+            'nombre' => ['required', 'string', 'max:255'],
+            'fecha_ingreso' => ['required', 'date'],
+            'fecha_terminacion' => ['nullable', 'date', 'after_or_equal:fecha_ingreso'],
+            'periodo_prueba' => ['nullable', 'date', 'after_or_equal:fecha_ingreso'],
+            'numero_contrato' => ['nullable', 'string', 'max:50'],
+            'correo' => ['required', 'string', 'email', 'max:255', Rule::unique('empleados', 'correo')->ignore($id)],
+            'telefono' => ['required', 'string', 'max:20'],
+            'estado_civil' => ['required', 'string', 'max:40'],
+            'labor' => ['required', 'string', 'max:100'],
+            'rol' => ['required', 'string', 'max:100'],
+            'id_jefe' => $empleado
+                ? [
+                    'nullable',
+                    'integer',
+                    'not_in:' . $empleado->id,
+                    function (string $attribute, mixed $value, \Closure $fail) use ($empleado) {
+                        if ($value === null || $value === '') {
+                            return;
+                        }
+
+                        // Se conserva la referencia histórica aunque ya no exista el registro.
+                        if ((int) $value === (int) $empleado->id_jefe) {
+                            return;
+                        }
+
+                        if (! Empleado::whereKey($value)->exists()) {
+                            $fail('El jefe seleccionado no es válido.');
+                        }
+                    },
+                ]
+                : ['required', 'integer', 'exists:empleados,id'],
+        ];
+    }
+
+    /**
+     * Mensajes de validación en español para el módulo de empleados.
+     *
+     * @return array<string, string>
+     */
+    private function validationMessages(): array
+    {
+        return [
+            'codigo.required' => 'Ingresa el número de documento del empleado.',
+            'codigo.unique' => 'Ya existe un empleado con ese número de documento.',
+            'nombre.required' => 'Ingresa el nombre completo del empleado.',
+            'fecha_ingreso.required' => 'Selecciona la fecha de ingreso.',
+            'fecha_ingreso.date' => 'La fecha de ingreso no es válida.',
+            'fecha_terminacion.after_or_equal' => 'La fecha de terminación no puede ser anterior a la fecha de ingreso.',
+            'periodo_prueba.after_or_equal' => 'El fin del periodo de prueba no puede ser anterior a la fecha de ingreso.',
+            'correo.required' => 'Ingresa el correo electrónico del empleado.',
+            'correo.email' => 'Ingresa un correo electrónico válido.',
+            'correo.unique' => 'Ya existe un empleado registrado con ese correo.',
+            'telefono.required' => 'Ingresa el número de teléfono.',
+            'estado_civil.required' => 'Selecciona o escribe el estado civil.',
+            'labor.required' => 'Ingresa el cargo o labor.',
+            'rol.required' => 'Selecciona o escribe el rol del empleado.',
+            'id_jefe.required' => 'Selecciona el jefe inmediato.',
+            'id_jefe.exists' => 'El jefe seleccionado no es válido.',
+            'id_jefe.not_in' => 'Un empleado no puede ser su propio jefe inmediato.',
+        ];
     }
 
 
@@ -240,13 +403,16 @@ class EmpleadoController extends Controller
         }
 
         $codigo = $empleado->codigo;
+        $jefeNombre = $empleado->id_jefe
+            ? (Empleado::find($empleado->id_jefe)?->nombre ?? 'No asignado')
+            : 'No asignado';
 
-        $llamados = \App\Models\LlamadoAtencion::where('documento', $codigo)->get();
-        $faltas = \App\Models\FaltaDisciplinaria::where('numero_documento_trabajador', $codigo)->get();
-        $suspenciones = \App\Models\Suspension::where('cedula', $codigo)->get();
-        $sanciones = \App\Models\Inasistencia::where('cedula', $codigo)->get(); // ajusta si manejas sanciones diferente
+        $llamados = \App\Models\LlamadoAtencion::where('documento', $codigo)->orderByDesc('id')->get();
+        $faltas = \App\Models\FaltaDisciplinaria::where('numero_documento_trabajador', $codigo)->orderByDesc('id')->get();
+        $suspenciones = \App\Models\Suspension::where('cedula', $codigo)->orderByDesc('id')->get();
+        $sanciones = \App\Models\Inasistencia::where('cedula', $codigo)->orderByDesc('id')->get(); // ajusta si manejas sanciones diferente
 
-        return view('empleados.perfil', compact('empleado', 'llamados', 'faltas', 'suspenciones', 'sanciones'));
+        return view('empleados.perfil', compact('empleado', 'jefeNombre', 'llamados', 'faltas', 'suspenciones', 'sanciones'));
     }
 
     public function detalleEmpleado($id)

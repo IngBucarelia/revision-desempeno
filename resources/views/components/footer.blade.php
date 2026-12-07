@@ -1,7 +1,7 @@
-<link rel="stylesheet" href="{{ asset('css/estilos.css') }}">
+@if ($legacyStyles ?? true)
+    <link rel="stylesheet" href="{{ asset('css/estilos.css') }}">
+@endif
 
-
-
-<div class="footer">
-    <p>&copy; {{ date('Y') }} Todos Los Derechos Reservados - Palmas Oleaginosas Bucarelia - La Nueva Generación - Sistema Revisión de Desempeño</p>
-</div>
+<footer class="app-footer">
+    <p>&copy; {{ date('Y') }} Todos Los Derechos Reservados · Palmas Oleaginosas Bucarelia S.A.S. · Sistema Revisión de Desempeño</p>
+</footer>

@@ -17,6 +17,7 @@ class inasistencia extends Model
         'fecha_inicio',
         'fecha_fin',
         'total_dias',
+        'estado',
     ];
 
     public function empleado()
