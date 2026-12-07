@@ -27,7 +27,6 @@
     $openFaltas = request()->routeIs('FaltasDisciplinarias', 'faltas_disciplinarias.*', 'faltas.*', 'procesos.*', 'cuestionarios.*', 'preguntas.*');
     $openLlamados = request()->routeIs('llamados_atencion.*', 'llamados.*', 'llamado.*');
     $openGestacion = request()->routeIs('gestacion.*');
-    $openNovedades = request()->routeIs('novedades_contrato.*', 'novedades.*');
     $openOtrosi = request()->routeIs('otrosis.*', 'otrosi.*');
     $openEmpleados = request()->routeIs('EmpleadosColaboradores', 'empleados.*', 'empleado.*', 'prorrogas.*', 'inasistencias.*', 'suspensiones.*');
 @endphp
@@ -253,33 +252,20 @@
         @endif
 
         @if ($canNovedades)
-            <div class="sidebar-group">
-                <button
-                    type="button"
-                    class="sidebar-group-trigger"
-                    title="Novedades de Contrato"
-                    aria-expanded="{{ $openNovedades ? 'true' : 'false' }}"
-                    aria-controls="nav-group-novedades"
-                >
-                    <span class="sidebar-trigger-main">
-                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                            <polyline points="14 2 14 8 20 8" />
-                            <line x1="16" y1="13" x2="8" y2="13" />
-                            <line x1="16" y1="17" x2="8" y2="17" />
-                        </svg>
-                        <span class="sidebar-item-label">Novedades Contrato</span>
-                    </span>
-                    <svg class="sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-                    </svg>
-                </button>
-
-                <ul id="nav-group-novedades" class="sidebar-submenu" @if (! $openNovedades) hidden @endif>
-                    <li><a class="sidebar-sublink" href="{{ route('novedades_contrato.index') }}" @if (request()->routeIs('novedades_contrato.index')) aria-current="page" @endif>Ver Lista</a></li>
-                    <li><a class="sidebar-sublink" href="{{ route('novedades_contrato.movimiento_novedades') }}" @if (request()->routeIs('novedades_contrato.movimiento_novedades')) aria-current="page" @endif>Movimientos</a></li>
-                </ul>
-            </div>
+            <a
+                href="{{ route('novedades_contrato.index') }}"
+                class="sidebar-link"
+                title="Novedades de Contrato"
+                @if (request()->routeIs('novedades_contrato.*', 'novedades.*')) aria-current="page" @endif
+            >
+                <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="16" y1="13" x2="8" y2="13" />
+                    <line x1="16" y1="17" x2="8" y2="17" />
+                </svg>
+                <span class="sidebar-item-label">Novedades Contrato</span>
+            </a>
         @endif
 
         @if ($canTalento)
