@@ -26,6 +26,8 @@
 <x-app-layout title="Otrosí | Revisión de Desempeño" lang="es">
     @push('head')
         <link rel="stylesheet" href="{{ asset('css/module-crud.css') }}?v={{ filemtime(public_path('css/module-crud.css')) }}">
+        <link rel="stylesheet" href="{{ asset('css/fix-filters.css') }}?v={{ filemtime(public_path('css/fix-filters.css')) }}">
+        <script src="{{ asset('js/server-filters.js') }}?v={{ filemtime(public_path('js/server-filters.js')) }}" defer></script>
     @endpush
 
     <x-appbar section="Personal" title="Otrosí" />

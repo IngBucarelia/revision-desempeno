@@ -1,0 +1,130 @@
+/**
+ * Fix para filtros y selectores no interactivos
+ * Palmas Oleaginosas Bucarelia S.A.S.
+ */
+
+/* Asegurar que los campos de filtro sean interactivos */
+.module-filter-input,
+.module-filter-select {
+    position: relative !important;
+    z-index: 10 !important;
+    pointer-events: auto !important;
+    user-select: auto !important;
+    cursor: text !important;
+}
+
+/* Específicamente para inputs de búsqueda */
+.module-filter-input[type="search"] {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+}
+
+/* Asegurar que los selectores sean clickeables */
+.module-filter-select {
+    cursor: pointer !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23186543' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 0.75rem center !important;
+    background-size: 16px !important;
+    padding-right: 2.5rem !important;
+}
+
+/* Remover cualquier elemento que pueda estar tapando */
+.module-search-wrap,
+.module-toolbar {
+    position: relative !important;
+    z-index: 1 !important;
+}
+
+/* Asegurar que el icono de búsqueda no interfiera */
+.module-search-icon {
+    z-index: 11 !important;
+}
+
+/* Fix para botones de limpiar */
+.module-search-clear {
+    z-index: 12 !important;
+    cursor: pointer !important;
+}
+
+/* Asegurar que los campos tengan el foco visible */
+.module-filter-input:focus,
+.module-filter-select:focus {
+    outline: 3px solid #059669 !important;
+    outline-offset: 2px !important;
+    border-color: #059669 !important;
+    box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.1) !important;
+}
+
+/* Fix específico para tabs ocultos */
+[role="tabpanel"][hidden] {
+    display: none !important;
+}
+
+[role="tabpanel"]:not([hidden]) {
+    display: block !important;
+}
+
+/* Asegurar que los botones de tab sean clickeables */
+.module-tab {
+    cursor: pointer !important;
+    user-select: none !important;
+}
+
+/* Fix para elementos con pointer-events: none que puedan interferir */
+.module-hero::before,
+.module-stat-card::before {
+    pointer-events: none !important;
+    z-index: 0 !important;
+}
+
+/* Asegurar contenedor de filtros */
+.module-toolbar > * {
+    position: relative !important;
+    z-index: 5 !important;
+}
+
+/* Fix específico para selectores que no se despliegan */
+.module-filter-select {
+    /* Forzar la apariencia nativa del selector */
+    -webkit-appearance: menulist !important;
+    -moz-appearance: menulist !important;
+    appearance: menulist !important;
+    
+    /* Remover cualquier estilo personalizado que pueda interferir */
+    background-image: none !important;
+    padding-right: 0.75rem !important;
+}
+
+/* Cuando hay estilos personalizados, asegurar que funcionen */
+.module-filter-select::-ms-expand {
+    display: block !important;
+}
+
+/* Fix para Firefox */
+@-moz-document url-prefix() {
+    .module-filter-select {
+        padding-right: 0.75rem !important;
+        background-image: none !important;
+    }
+}
+
+/* Fix para Safari */
+@media not all and (min-resolution:.001dpcm) { 
+    @supports (-webkit-appearance:none) {
+        .module-filter-select {
+            padding-right: 0.75rem !important;
+        }
+    }
+}
+
+/* Fix para cuando hay errores de validación */
+.module-filter-input:invalid,
+.module-filter-select:invalid {
+    border-color: #dc2626 !important;
+}
+
+.module-filter-input:invalid:focus,
+.module-filter-select:invalid:focus {
+    outline-color: #dc2626 !important;
+}
