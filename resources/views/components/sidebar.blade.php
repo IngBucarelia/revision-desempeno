@@ -226,28 +226,17 @@
 
         @if ($canGestacion)
             <div class="sidebar-group">
-                <button
-                    type="button"
-                    class="sidebar-group-trigger"
+                <a
+                    href="{{ route('gestacion.index') }}"
+                    class="sidebar-link"
                     title="Zona Gestación"
-                    aria-expanded="{{ $openGestacion ? 'true' : 'false' }}"
-                    aria-controls="nav-group-gestacion"
+                    @if (request()->routeIs('gestacion.*')) aria-current="page" @endif
                 >
-                    <span class="sidebar-trigger-main">
-                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M12 21s-7-4.35-9-9.5C1.5 7.7 4.2 4 8 4c2 0 3.4 1 4 2.2C12.6 5 14 4 16 4c3.8 0 6.5 3.7 5 7.5C19 16.65 12 21 12 21z" />
-                        </svg>
-                        <span class="sidebar-item-label">Zona Gestación</span>
-                    </span>
-                    <svg class="sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 21s-7-4.35-9-9.5C1.5 7.7 4.2 4 8 4c2 0 3.4 1 4 2.2C12.6 5 14 4 16 4c3.8 0 6.5 3.7 5 7.5C19 16.65 12 21 12 21z" />
                     </svg>
-                </button>
-
-                <ul id="nav-group-gestacion" class="sidebar-submenu" @if (! $openGestacion) hidden @endif>
-                    <li><a class="sidebar-sublink" href="{{ route('gestacion.index') }}" @if (request()->routeIs('gestacion.index')) aria-current="page" @endif>Ver Lista</a></li>
-                    <li><a class="sidebar-sublink" href="{{ route('gestacion.create') }}" @if (request()->routeIs('gestacion.create')) aria-current="page" @endif>Registrar</a></li>
-                </ul>
+                    <span class="sidebar-item-label">Zona Gestación</span>
+                </a>
             </div>
         @endif
 
