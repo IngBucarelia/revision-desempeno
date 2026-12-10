@@ -293,17 +293,30 @@ class DeployService
         // 1. Sincronizar migraciones "viejas": marcar como ejecutadas las que NO cambiaron en este deploy.
         //    Esto evita que migrate intente volver a crear tablas que ya existen en producción
         //    pero que no están registradas en la tabla migrations de Laravel.
+        $migrationFilesChanged = [];
+        foreach ($changedFiles as $file) {
+            if (str_starts_with($file, 'database/migrations/')) {
+                $migrationFilesChanged[] = $file;
+            }
+        }
+
         $migrationDir = base_path('database/migrations');
         if (is_dir($migrationDir)) {
             $allMigrationFiles = array_filter(glob($migrationDir . '/*.php'), 'is_file');
             foreach ($allMigrationFiles as $migrationFile) {
                 $fileName = basename($migrationFile);
-                // Marcar como ejecutada sin correrla (ignora errores si ya está marcada)
-                $this->runCommand([$phpBin, 'artisan', 'migrate:mark-as-executed', $fileName, '--force', '--no-interaction']);
+                $relativePath = 'database/migrations/' . $fileName;
+                // Solo marcar como ejecutada si NO es una migración nueva de este deploy
+                if (!in_array($relativePath, $migrationFilesChanged, true)) {
+                    // Marcar como ejecutada sin correrla (ignora errores si ya está marcada)
+                    $this->runCommand([$phpBin, 'artisan', 'migrate:mark-as-executed', $fileName, '--force', '--no-interaction']);
+                }
             }
         }
 
         // 2. Ejecutar migrate para aplicar solo las migraciones realmente nuevas (pendientes).
+        //    Las migraciones que cambiaron en este deploy NO fueron marcadas arriba,
+        //    por lo que migrate las aplicará normalmente.
         $result = $this->runCommand([$phpBin, 'artisan', 'migrate', '--force', '--no-interaction']);
 
         return $this->formatStep('migraciones (php artisan migrate)', $result);
