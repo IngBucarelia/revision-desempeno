@@ -282,41 +282,30 @@ class DeployService
     /**
      * Ejecuta migraciones pendientes en cada despliegue para garantizar que el esquema
      * de base de datos esté al día en producción.
-     * Antes de correr migrate, marca como ejecutadas las migraciones que ya existían (no cambiaron en este deploy)
-     * para evitar que Laravel intente volver a crear tablas que ya están en producción.
+     * Antes de correr migrate, marca como ejecutadas las migraciones que ya existían
+     * en la base de datos pero no están registradas en la tabla migrations de Laravel,
+     * para evitar errores de "Table already exists".
      *
      * @param  array<int, string>  $changedFiles
      * @return array{name: string, status: string, output: string}
      */
     protected function syncMigrations(string $phpBin, array $changedFiles, bool $forceMigrate): array
     {
-        // 1. Sincronizar migraciones "viejas": marcar como ejecutadas las que NO cambiaron en este deploy.
-        //    Esto evita que migrate intente volver a crear tablas que ya existen en producción
-        //    pero que no están registradas en la tabla migrations de Laravel.
-        $migrationFilesChanged = [];
-        foreach ($changedFiles as $file) {
-            if (str_starts_with($file, 'database/migrations/')) {
-                $migrationFilesChanged[] = $file;
-            }
-        }
+        // 1. Marcar como ejecutadas las migraciones que ya existen en la BD
+        //    pero no están registradas en la tabla migrations de Laravel.
+        //    Esto evita que migrate intente crear tablas que ya existen.
+        //    Lista de migraciones conocidas que ya están en producción:
+        $legacyMigrations = [
+            '2026_05_12_221050_create_estado_gestacions_table.php',
+        ];
 
-        $migrationDir = base_path('database/migrations');
-        if (is_dir($migrationDir)) {
-            $allMigrationFiles = array_filter(glob($migrationDir . '/*.php'), 'is_file');
-            foreach ($allMigrationFiles as $migrationFile) {
-                $fileName = basename($migrationFile);
-                $relativePath = 'database/migrations/' . $fileName;
-                // Solo marcar como ejecutada si NO es una migración nueva de este deploy
-                if (!in_array($relativePath, $migrationFilesChanged, true)) {
-                    // Marcar como ejecutada sin correrla (ignora errores si ya está marcada)
-                    $this->runCommand([$phpBin, 'artisan', 'migrate:mark-as-executed', $fileName, '--force', '--no-interaction']);
-                }
-            }
+        foreach ($legacyMigrations as $legacyMigration) {
+            $this->runCommand([$phpBin, 'artisan', 'migrate:mark-as-executed', $legacyMigration, '--force', '--no-interaction']);
         }
 
         // 2. Ejecutar migrate para aplicar solo las migraciones realmente nuevas (pendientes).
-        //    Las migraciones que cambiaron en este deploy NO fueron marcadas arriba,
-        //    por lo que migrate las aplicará normalmente.
+        //    Las migraciones marcadas arriba se saltarán, y las nuevas (como add_activo)
+        //    se aplicarán normalmente.
         $result = $this->runCommand([$phpBin, 'artisan', 'migrate', '--force', '--no-interaction']);
 
         return $this->formatStep('migraciones (php artisan migrate)', $result);
