@@ -12,10 +12,21 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('estados_gestacion', function (Blueprint $table) {
-            $table->string('nombre_trabajadora')->nullable()->change();
-            $table->date('fecha_reporte')->nullable()->change();
-            $table->date('fecha_probable_parto')->nullable()->change();
-            $table->string('eps')->nullable()->change();
+            if (Schema::hasColumn('estados_gestacion', 'nombre_trabajadora')) {
+                $table->string('nombre_trabajadora')->nullable()->change();
+            }
+
+            if (Schema::hasColumn('estados_gestacion', 'fecha_reporte')) {
+                $table->date('fecha_reporte')->nullable()->change();
+            }
+
+            if (Schema::hasColumn('estados_gestacion', 'fecha_probable_parto')) {
+                $table->date('fecha_probable_parto')->nullable()->change();
+            }
+
+            if (Schema::hasColumn('estados_gestacion', 'eps')) {
+                $table->string('eps')->nullable()->change();
+            }
         });
     }
 

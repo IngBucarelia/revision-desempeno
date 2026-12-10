@@ -11,6 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasColumn('otrosis', 'activo')) {
+            return;
+        }
+
         Schema::table('otrosis', function (Blueprint $table) {
             $table->boolean('activo')->default(true)->after('numero_prorrogas');
         });

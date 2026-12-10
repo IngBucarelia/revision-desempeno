@@ -12,11 +12,25 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('estados_gestacion', function (Blueprint $table) {
-            $table->string('nombre_trabajador')->nullable()->after('cedula');
-            $table->date('fecha_documento')->nullable()->after('nombre_trabajador');
-            $table->string('caso')->nullable()->after('fecha_documento');
-            $table->string('nombre_esposa')->nullable()->after('caso');
-            $table->date('fecha_nacimiento')->nullable()->after('nombre_esposa');
+            if (! Schema::hasColumn('estados_gestacion', 'nombre_trabajador')) {
+                $table->string('nombre_trabajador')->nullable()->after('cedula');
+            }
+
+            if (! Schema::hasColumn('estados_gestacion', 'fecha_documento')) {
+                $table->date('fecha_documento')->nullable()->after('nombre_trabajador');
+            }
+
+            if (! Schema::hasColumn('estados_gestacion', 'caso')) {
+                $table->string('caso')->nullable()->after('fecha_documento');
+            }
+
+            if (! Schema::hasColumn('estados_gestacion', 'nombre_esposa')) {
+                $table->string('nombre_esposa')->nullable()->after('caso');
+            }
+
+            if (! Schema::hasColumn('estados_gestacion', 'fecha_nacimiento')) {
+                $table->date('fecha_nacimiento')->nullable()->after('nombre_esposa');
+            }
         });
     }
 

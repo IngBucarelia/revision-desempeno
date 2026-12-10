@@ -11,6 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasColumn('novedades_contrato', 'activo')) {
+            return;
+        }
+
         Schema::table('novedades_contrato', function (Blueprint $table) {
             $table->boolean('activo')->default(true)->after('tipo_contrato');
         });

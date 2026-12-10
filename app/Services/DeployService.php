@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Process\Process;
 
 /**
@@ -282,33 +284,76 @@ class DeployService
     /**
      * Ejecuta migraciones pendientes en cada despliegue para garantizar que el esquema
      * de base de datos esté al día en producción.
-     * Antes de correr migrate, marca como ejecutadas las migraciones que ya existían
-     * en la base de datos pero no están registradas en la tabla migrations de Laravel,
-     * para evitar errores de "Table already exists".
+     *
+     * Antes de ejecutar migrate, registra directamente en la tabla `migrations` las
+     * migraciones antiguas que ya están aplicadas físicamente en la base de datos
+     * pero no aparecen registradas (por ejemplo, tablas creadas manualmente).
+     * Después ejecuta migrate y deja visible el estado final de las migraciones.
      *
      * @param  array<int, string>  $changedFiles
      * @return array{name: string, status: string, output: string}
      */
     protected function syncMigrations(string $phpBin, array $changedFiles, bool $forceMigrate): array
     {
-        // 1. Marcar como ejecutadas las migraciones que ya existen en la BD
-        //    pero no están registradas en la tabla migrations de Laravel.
-        //    Esto evita que migrate intente crear tablas que ya existen.
-        //    Lista de migraciones conocidas que ya están en producción:
+        // Migraciones antiguas que ya existen físicamente en producción pero que
+        // pueden no estar registradas en la tabla `migrations`.
+        // Formato: nombre de la migración => tabla que debe existir.
         $legacyMigrations = [
-            '2026_05_12_221050_create_estado_gestacions_table.php',
+            '2026_05_12_221050_create_estado_gestacions_table' => 'estados_gestacion',
         ];
 
-        foreach ($legacyMigrations as $legacyMigration) {
-            $this->runCommand([$phpBin, 'artisan', 'migrate:mark-as-executed', $legacyMigration, '--force', '--no-interaction']);
+        $markedAsExecuted = [];
+
+        try {
+            if (Schema::hasTable('migrations')) {
+                foreach ($legacyMigrations as $migrationName => $tableName) {
+                    if (! Schema::hasTable($tableName)) {
+                        continue;
+                    }
+
+                    if (DB::table('migrations')->where('migration', $migrationName)->exists()) {
+                        continue;
+                    }
+
+                    $nextBatch = ((int) DB::table('migrations')->max('batch')) + 1;
+
+                    DB::table('migrations')->insert([
+                        'migration' => $migrationName,
+                        'batch' => $nextBatch,
+                    ]);
+
+                    $markedAsExecuted[] = $migrationName;
+                }
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('No se pudieron sincronizar las migraciones legacy antes del deploy', [
+                'error' => $exception->getMessage(),
+            ]);
         }
 
-        // 2. Ejecutar migrate para aplicar solo las migraciones realmente nuevas (pendientes).
-        //    Las migraciones marcadas arriba se saltarán, y las nuevas (como add_activo)
-        //    se aplicarán normalmente.
+        // Ejecutar migrate para aplicar solo las migraciones realmente pendientes.
         $result = $this->runCommand([$phpBin, 'artisan', 'migrate', '--force', '--no-interaction']);
 
-        return $this->formatStep('migraciones (php artisan migrate)', $result);
+        // Consultar el estado final de las migraciones para dejarlo visible en el deploy.
+        $statusResult = $this->runCommand([$phpBin, 'artisan', 'migrate:status', '--no-interaction']);
+
+        $output = $result['output'];
+
+        if ($markedAsExecuted !== []) {
+            $output = 'Migraciones marcadas como ejecutadas (la tabla ya existía): '
+                . implode(', ', $markedAsExecuted)
+                . "\n\n" . $output;
+        }
+
+        if ($statusResult['ok']) {
+            $output .= "\n\nEstado de las migraciones:\n" . $statusResult['output'];
+        }
+
+        return [
+            'name' => 'migraciones (php artisan migrate)',
+            'status' => $result['ok'] ? 'ok' : 'error',
+            'output' => $output,
+        ];
     }
 
     /**
