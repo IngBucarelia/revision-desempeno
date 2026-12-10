@@ -470,7 +470,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/store', [OtrosiController::class, 'store'])->name('store');
     Route::get('/{id}', [OtrosiController::class, 'show'])->name('show');
     Route::get('/{id}/edit', [OtrosiController::class, 'edit'])->name('edit');
-    Route::put('/{id}', [OtrosiController::class, 'update'])->name('update');    
+    Route::put('/{id}', [OtrosiController::class, 'update'])->name('update');
+    Route::delete('/{id}', [OtrosiController::class, 'destroy'])->name('destroy');    
 });
     Route::get('/otrosis/verificar/{cedula}', [OtrosiController::class, 'verificar'])->name('otrosis.verificar');
     Route::get('/otrosis/{id}/imprimir', [OtrosiController::class, 'generarPDF'])->name('otrosis.imprimir');

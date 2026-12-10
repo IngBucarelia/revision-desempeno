@@ -281,6 +281,8 @@ class DeployService
 
     /**
      * Ejecuta migraciones solo cuando llegan archivos nuevos en database/migrations o se solicita explícitamente.
+     * Antes de correr migrate, marca como ejecutadas las migraciones que ya existían (no cambiaron en este deploy)
+     * para evitar que Laravel intente volver a crear tablas que ya están en producción.
      *
      * @param  array<int, string>  $changedFiles
      * @return array{name: string, status: string, output: string}
@@ -288,10 +290,11 @@ class DeployService
     protected function syncMigrations(string $phpBin, array $changedFiles, bool $forceMigrate): array
     {
         $hasMigrationChanges = false;
+        $migrationFilesChanged = [];
         foreach ($changedFiles as $file) {
             if (str_starts_with($file, 'database/migrations/')) {
                 $hasMigrationChanges = true;
-                break;
+                $migrationFilesChanged[] = $file;
             }
         }
 
@@ -303,6 +306,22 @@ class DeployService
             ];
         }
 
+        // 1. Sincronizar migraciones "viejas": marcar como ejecutadas las que NO cambiaron en este deploy.
+        //    Esto evita que migrate intente volver a crear tablas que ya existen en producción
+        //    pero que no están registradas en la tabla migrations de Laravel.
+        $migrationDir = base_path('database/migrations');
+        if (is_dir($migrationDir)) {
+            $allMigrationFiles = array_filter(glob($migrationDir . '/*.php'), 'is_file');
+            foreach ($allMigrationFiles as $migrationFile) {
+                $relativePath = 'database/migrations/' . basename($migrationFile);
+                if (!in_array($relativePath, $changedFiles, true)) {
+                    // Marcar como ejecutada sin correrla (ignora errores si ya está marcada)
+                    $this->runCommand([$phpBin, 'artisan', 'migrate:mark-as-executed', $relativePath, '--force', '--no-interaction']);
+                }
+            }
+        }
+
+        // 2. Ejecutar migrate para aplicar solo las migraciones realmente nuevas.
         $result = $this->runCommand([$phpBin, 'artisan', 'migrate', '--force', '--no-interaction']);
 
         return $this->formatStep('migraciones (php artisan migrate)', $result);

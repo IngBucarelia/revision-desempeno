@@ -24,6 +24,7 @@ class OtrosiController extends Controller
 
         $otrosis = Otrosi::query()
             ->with('empleado')
+            ->where('activo', 1)
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('codigo_trabajador', 'LIKE', "%{$search}%")
@@ -230,6 +231,18 @@ class OtrosiController extends Controller
         return redirect()
             ->route('otrosis.index')
             ->with('success', 'Otrosí actualizado correctamente.');
+    }
+
+    public function destroy($id)
+    {
+        $otrosi = Otrosi::findOrFail($id);
+        $otrosi->update(['activo' => false]);
+
+        $this->registrarMovimiento($otrosi, 'Anulación');
+
+        return redirect()
+            ->route('otrosis.index')
+            ->with('success', 'Otrosí anulado correctamente.');
     }
 
     public function verificar($cedula)

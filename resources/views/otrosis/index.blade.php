@@ -351,6 +351,31 @@
                                                                         <rect x="6" y="14" width="12" height="8" rx="1" />
                                                                     </svg>
                                                                 </a>
+
+                                                                @if ($otrosi->activo)
+                                                                    <button
+                                                                        type="button"
+                                                                        class="table-action-btn table-action-btn--delete"
+                                                                        aria-label="Anular otrosí de {{ $empleadoNombre }}"
+                                                                        title="Anular otrosí"
+                                                                        data-delete-otrosi
+                                                                        data-otrosi='@json($payload)'
+                                                                    >
+                                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                            <path d="M3 6h18" />
+                                                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                                                                            <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                                                        </svg>
+                                                                    </button>
+                                                                @else
+                                                                    <span class="table-action-btn" style="opacity:0.5; cursor: not-allowed;" title="Otrosí anulado" aria-label="Otrosí anulado">
+                                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                            <path d="M3 6h18" />
+                                                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                                                                            <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                                                        </svg>
+                                                                    </span>
+                                                                @endif
                                                             </div>
                                                         </td>
                                                     </tr>
@@ -815,6 +840,68 @@
         </footer>
     </dialog>
 
+    {{-- MODAL: ANULAR OTROSÍ --}}
+    <dialog
+        id="modal-eliminar-otrosi"
+        class="corp-dialog corp-dialog--compact"
+        closedby="any"
+        aria-labelledby="modal-eliminar-otrosi-title"
+    >
+        <header class="corp-dialog-header corp-dialog-header--danger">
+            <h1 id="modal-eliminar-otrosi-title" class="corp-dialog-title">Anular otrosí</h1>
+            <button
+                type="button"
+                class="corp-dialog-close"
+                aria-label="Cerrar ventana"
+                command="request-close"
+                commandfor="modal-eliminar-otrosi"
+                data-close-dialog
+            >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+            </button>
+        </header>
+
+        <form
+            id="form-eliminar-otrosi"
+            class="corp-dialog-body"
+            method="POST"
+            action=""
+            data-action-template="{{ route('otrosis.destroy', '__ID__') }}"
+            aria-labelledby="modal-eliminar-otrosi-title"
+        >
+            @csrf
+            @method('DELETE')
+
+            <p class="corp-confirm-summary">
+                ¿Estás seguro de que deseas anular este otrosí? Dejará de aparecer en el listado y no podrá asignarse en nuevos registros. Esta acción es una baja lógica.
+            </p>
+
+            <div class="corp-confirm-target">
+                <strong id="delete-otrosi-empleado"></strong><br>
+                <span id="delete-otrosi-documento"></span>
+            </div>
+
+            <footer class="corp-dialog-footer">
+                <button
+                    type="button"
+                    class="corp-btn corp-btn--secondary"
+                    command="request-close"
+                    commandfor="modal-eliminar-otrosi"
+                    data-close-dialog
+                    autofocus
+                >
+                    Cancelar
+                </button>
+                <button type="submit" class="corp-btn corp-btn--danger">
+                    Sí, anular
+                </button>
+            </footer>
+        </form>
+    </dialog>
+
     <x-footer :legacy-styles="false" />
 
     @push('scripts')
@@ -825,6 +912,9 @@
                 const editDialog = document.getElementById('modal-editar-otrosi');
                 const editForm = document.getElementById('form-editar-otrosi');
                 const editTemplate = editForm?.dataset.actionTemplate || '';
+                const deleteDialog = document.getElementById('modal-eliminar-otrosi');
+                const deleteForm = document.getElementById('form-eliminar-otrosi');
+                const deleteTemplate = deleteForm?.dataset.actionTemplate || '';
                 const viewDocumentoLink = document.getElementById('view-otrosi-documento-link');
                 const viewPdfLink = document.getElementById('view-otrosi-pdf-link');
 
@@ -833,6 +923,14 @@
                 const parseData = (button) => {
                     try {
                         return JSON.parse(button.dataset.record || '{}');
+                    } catch (error) {
+                        return {};
+                    }
+                };
+
+                const parseDataDelete = (button) => {
+                    try {
+                        return JSON.parse(button.dataset.otrosi || '{}');
                     } catch (error) {
                         return {};
                     }
@@ -920,6 +1018,17 @@
                         fillEdit(parseData(editButton));
                         openDialog(editDialog);
                         document.getElementById('edit-periodo')?.focus();
+                    }
+
+                    const deleteButton = event.target.closest('[data-delete-otrosi]');
+                    if (deleteButton) {
+                        const data = parseDataDelete(deleteButton);
+                        if (deleteForm) {
+                            deleteForm.action = deleteTemplate.replace('__ID__', data.id || '');
+                            setText('delete-otrosi-empleado', data.empleado_nombre);
+                            setText('delete-otrosi-documento', data.codigo_trabajador ? `Documento ${data.codigo_trabajador}` : '—');
+                            openDialog(deleteDialog);
+                        }
                     }
                 });
 

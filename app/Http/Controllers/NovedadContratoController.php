@@ -9,6 +9,7 @@ use App\Models\Otrosi;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Validator;
 use Carbon\Carbon;
 
 
@@ -24,6 +25,7 @@ class NovedadContratoController extends Controller
         $anio = trim((string) $request->input('anio', ''));
 
         $novedades = NovedadContrato::query()
+            ->where('activo', 1)
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('codigo_trabajador', 'LIKE', "%{$search}%")
@@ -142,46 +144,46 @@ class NovedadContratoController extends Controller
     }
 
     public function create(Request $request)
-        {
-            $cedula = $request->get('cedula');
-
-            if (!$cedula) {
-                return redirect()->route('novedades.verificarCedula')->with('error', 'Debe ingresar una cédula.');
-            }
-
-            $empleado = Empleado::where('codigo', $cedula)->first();
-            if (!$empleado) {
-                return redirect()->route('novedades.verificarCedula')->with('error', 'El empleado no existe.');
-            }
-
-            $otrosi = Otrosi::where('codigo_trabajador', $cedula)->first();
-            $novedadExistente = \App\Models\NovedadContrato::where('codigo_trabajador', $cedula)->latest()->first();
-
-            return view('novedades_contrato.create', compact('empleado', 'otrosi', 'novedadExistente'));
-        }
+    {
+        return redirect()->route('novedades_contrato.index', [
+            'nuevo' => 1,
+        ]);
+    }
 
 
     public function store(Request $request)
     {
-        $request->validate([
-            'fecha_reporte' => 'required|date',
-            'tipo_novedad' => 'required|string',
-            'nombre_trabajador' => 'required|string',
-            'codigo_trabajador' => 'required|string',
-            'fecha_novedad' => 'required|date',
-            'tipo_contrato' => 'string',
-        ]);
+        $validator = Validator::make(
+            $request->all(),
+            [
+                'fecha_reporte' => ['required', 'date'],
+                'tipo_novedad' => ['required', 'string'],
+                'nombre_trabajador' => ['required', 'string', 'max:255'],
+                'codigo_trabajador' => ['required', 'string', 'max:20'],
+                'fecha_novedad' => ['required', 'date'],
+                'tipo_contrato' => ['nullable', 'string', 'max:100'],
+            ],
+            $this->validationMessages()
+        );
 
-        $novedad = NovedadContrato::create($request->all());
+        if ($validator->fails()) {
+            return redirect()
+                ->back()
+                ->withErrors($validator, 'create')
+                ->withInput()
+                ->with('nuevo', 1);
+        }
+
+        $novedad = NovedadContrato::create($validator->validated());
 
         MovimientoNovedades::create([
             'llamado_id' => $novedad->id,
-            'codigo_llamado' => (string) $novedad->id, 
+            'codigo_llamado' => (string) $novedad->id,
             'usuario_id' => Auth::id(),
             'accion' => 'Creación',
             'fecha_hora' => Carbon::now(),
         ]);
-        
+
         return redirect()
             ->route('novedades_contrato.index')
             ->with('success', 'Novedad registrada correctamente.');
@@ -189,33 +191,46 @@ class NovedadContratoController extends Controller
 
     public function edit($id)
     {
-        $novedad = NovedadContrato::findOrFail($id);
-        return view('novedades_contrato.edit', compact('novedad'));
+        NovedadContrato::findOrFail($id);
+
+        return redirect()->route('novedades_contrato.index', ['editar' => $id]);
     }
 
     public function update(Request $request, $id)
     {
         $novedad = NovedadContrato::findOrFail($id);
 
-        $request->validate([
-            'fecha_reporte' => 'required|date',
-            'tipo_novedad' => 'required|string',
-            'nombre_trabajador' => 'required|string',
-            'codigo_trabajador' => 'required|string',
-            'fecha_novedad' => 'required|date',
-            'tipo_contrato' => 'required|string',
-        ]);
+        $validator = Validator::make(
+            $request->all(),
+            [
+                'fecha_reporte' => ['required', 'date'],
+                'tipo_novedad' => ['required', 'string'],
+                'nombre_trabajador' => ['required', 'string', 'max:255'],
+                'codigo_trabajador' => ['required', 'string', 'max:20'],
+                'fecha_novedad' => ['required', 'date'],
+                'tipo_contrato' => ['required', 'string', 'max:100'],
+            ],
+            $this->validationMessages()
+        );
 
-        $novedad->update($request->all());
+        if ($validator->fails()) {
+            return redirect()
+                ->back()
+                ->withErrors($validator, 'edit')
+                ->withInput()
+                ->with('edit_novedad_id', $novedad->id);
+        }
+
+        $novedad->update($validator->validated());
 
         MovimientoNovedades::create([
             'llamado_id' => $novedad->id,
-            'codigo_llamado' => (string) $novedad->id, 
+            'codigo_llamado' => (string) $novedad->id,
             'usuario_id' => Auth::id(),
             'accion' => 'Edición',
             'fecha_hora' => Carbon::now(),
         ]);
-        
+
         return redirect()
             ->route('novedades_contrato.index')
             ->with('success', 'Novedad actualizada correctamente.');
@@ -225,17 +240,17 @@ class NovedadContratoController extends Controller
     {
         $novedad = NovedadContrato::findOrFail($id);
         $novedadId = $novedad->id;
-        $novedad->delete();
-        
+        $novedad->update(['activo' => false]);
+
         MovimientoNovedades::create([
             'llamado_id' => $novedadId,
-            'codigo_llamado' => (string) $novedadId, 
+            'codigo_llamado' => (string) $novedadId,
             'usuario_id' => Auth::id(),
-            'accion' => 'Eliminación',
+            'accion' => 'Anulación',
             'fecha_hora' => Carbon::now(),
         ]);
-        
-        return back()->with('success', 'Novedad eliminada correctamente.');
+
+        return back()->with('success', 'Novedad anulada correctamente.');
     }
 
     public function imprimir($id)
@@ -305,5 +320,24 @@ class NovedadContratoController extends Controller
             }
         }
 
+    /**
+     * @return array<string, string>
+     */
+    private function validationMessages(): array
+    {
+        return [
+            'fecha_reporte.required' => 'Selecciona la fecha de reporte.',
+            'fecha_reporte.date' => 'La fecha de reporte no es válida.',
+            'tipo_novedad.required' => 'Selecciona el tipo de novedad.',
+            'nombre_trabajador.required' => 'Ingresa el nombre del trabajador.',
+            'nombre_trabajador.max' => 'El nombre del trabajador no puede superar los 255 caracteres.',
+            'codigo_trabajador.required' => 'Ingresa el código del trabajador.',
+            'codigo_trabajador.max' => 'El código del trabajador no puede superar los 20 caracteres.',
+            'fecha_novedad.required' => 'Selecciona la fecha de novedad.',
+            'fecha_novedad.date' => 'La fecha de novedad no es válida.',
+            'tipo_contrato.required' => 'Ingresa el tipo de contrato.',
+            'tipo_contrato.max' => 'El tipo de contrato no puede superar los 100 caracteres.',
+        ];
+    }
 }
 

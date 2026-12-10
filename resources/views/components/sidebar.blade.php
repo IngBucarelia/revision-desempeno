@@ -187,36 +187,18 @@
 
         @if ($canLlamados)
             <div class="sidebar-group">
-                <button
-                    type="button"
-                    class="sidebar-group-trigger"
+                <a
+                    href="{{ route('llamados_atencion.index') }}"
+                    class="sidebar-link"
                     title="Llamados y Recordatorios"
-                    aria-expanded="{{ $openLlamados ? 'true' : 'false' }}"
-                    aria-controls="nav-group-llamados"
+                    @if (request()->routeIs('llamados_atencion.*', 'llamados.*', 'llamado.*')) aria-current="page" @endif
                 >
-                    <span class="sidebar-trigger-main">
-                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                        </svg>
-                        <span class="sidebar-item-label">Llamados y Recordatorios</span>
-                    </span>
-                    <svg class="sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                     </svg>
-                </button>
-
-                <ul id="nav-group-llamados" class="sidebar-submenu" @if (! $openLlamados) hidden @endif>
-                    <li><a class="sidebar-sublink" href="{{ route('llamados_atencion.create') }}" @if (request()->routeIs('llamados_atencion.create')) aria-current="page" @endif>Crear Nuevo</a></li>
-
-                    @if (in_array($roleId, [1, 2], true))
-                        <li><a class="sidebar-sublink" href="{{ route('llamados_atencion.index') }}" @if (request()->routeIs('llamados_atencion.index')) aria-current="page" @endif>Ver Lista</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('llamados_atencion.buscar') }}" @if (request()->routeIs('llamados_atencion.buscar')) aria-current="page" @endif>Buscar</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('llamados.reporte') }}" @if (request()->routeIs('llamados.reporte')) aria-current="page" @endif>Búsqueda por Filtros</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('llamados_atencion.movimiento_llamados') }}" @if (request()->routeIs('llamados_atencion.movimiento_llamados')) aria-current="page" @endif>Historial</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('llamados.importar.form') }}" @if (request()->routeIs('llamados.importar.form')) aria-current="page" @endif>Importar CSV</a></li>
-                    @endif
-                </ul>
+                    <span class="sidebar-item-label">Llamados y Recordatorios</span>
+                </a>
             </div>
         @endif
 

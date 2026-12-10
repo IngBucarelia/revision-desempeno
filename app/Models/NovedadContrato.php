@@ -22,5 +22,6 @@ class NovedadContrato extends Model
         'observaciones',
         'diligenciado_por',
         'autorizado_por',
+        'activo',
     ];
 }

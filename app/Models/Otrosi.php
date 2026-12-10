@@ -12,6 +12,7 @@ class Otrosi extends Model
         'fecha_renovacion',
         'periodo',
         'numero_prorrogas',
+        'activo',
     ];
 
     public function empleado()
