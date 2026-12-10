@@ -187,7 +187,7 @@
                         <div tabindex="0" role="region" aria-labelledby="gestion-table-caption" class="module-table-wrapper">
                             <table
                                 class="module-table module-table--compact"
-                                style="--col-label-2: 'Cédula'; --col-label-3: 'Trabajador'; --col-label-4: 'Esposa'; --col-label-5: 'Caso'; --col-label-6: 'Fecha'; --col-label-7: 'Acciones';"
+                                style="--col-label-2: 'Esposa'; --col-label-3: 'Caso'; --col-label-4: 'Fecha'; --col-label-5: 'Acciones';"
                             >
                                 <caption id="gestion-table-caption" class="visually-hidden">
                                     Listado de registros de zona de gestación
@@ -195,8 +195,6 @@
                                 <thead>
                                     <tr>
                                         <th scope="col">Empleado</th>
-                                        <th scope="col">Cédula</th>
-                                        <th scope="col">Trabajador</th>
                                         <th scope="col">Esposa / Gestante</th>
                                         <th scope="col">Caso</th>
                                         <th scope="col">Fecha</th>
@@ -256,8 +254,6 @@
                                                 </div>
                                             </th>
 
-                                            <td class="table-mono">{{ $reg->cedula }}</td>
-                                            <td class="table-mono">{{ $nombreTrabajador }}</td>
                                             <td>
                                                 <span class="module-cell-ellipsis">{{ $reg->nombre_esposa }}</span>
                                             </td>

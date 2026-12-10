@@ -313,10 +313,10 @@ class DeployService
         if (is_dir($migrationDir)) {
             $allMigrationFiles = array_filter(glob($migrationDir . '/*.php'), 'is_file');
             foreach ($allMigrationFiles as $migrationFile) {
-                $relativePath = 'database/migrations/' . basename($migrationFile);
-                if (!in_array($relativePath, $changedFiles, true)) {
+                $fileName = basename($migrationFile);
+                if (!in_array('database/migrations/' . $fileName, $changedFiles, true)) {
                     // Marcar como ejecutada sin correrla (ignora errores si ya está marcada)
-                    $this->runCommand([$phpBin, 'artisan', 'migrate:mark-as-executed', $relativePath, '--force', '--no-interaction']);
+                    $this->runCommand([$phpBin, 'artisan', 'migrate:mark-as-executed', $fileName, '--force', '--no-interaction']);
                 }
             }
         }
