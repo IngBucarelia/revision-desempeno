@@ -425,21 +425,69 @@ class LlamadoAtencionController extends Controller
 
     public function reporte(Request $request)
     {
-        $query = LlamadoAtencion::query();
+        $search = trim((string) $request->input('search', ''));
+        $firma_notificacion = trim((string) $request->input('firma_notificacion', ''));
+        $anio = trim((string) $request->input('anio', ''));
 
-        if ($request->fecha_inicio && $request->fecha_fin) {
-            $query->whereBetween('fecha_falta', [$request->fecha_inicio, $request->fecha_fin]);
-        }
-
-        if ($request->firma_notificacion) {
-            $query->where('firma_notificacion', $request->firma_notificacion);
-        }
-
-        $registros = $query->with('jefeUsuario')
+        $registros = LlamadoAtencion::query()
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('trabajador', 'LIKE', "%{$search}%")
+                        ->orWhere('documento', 'LIKE', "%{$search}%")
+                        ->orWhere('codigo', 'LIKE', "%{$search}%")
+                        ->orWhere('asunto', 'LIKE', "%{$search}%");
+                });
+            })
+            ->when($request->filled('fecha_inicio') && $request->filled('fecha_fin'), function ($query) use ($request) {
+                $query->whereBetween('fecha_falta', [$request->fecha_inicio, $request->fecha_fin]);
+            })
+            ->when($firma_notificacion !== '', function ($query) use ($firma_notificacion) {
+                $query->where('firma_notificacion', $firma_notificacion);
+            })
+            ->when($anio !== '' && ctype_digit($anio), function ($query) use ($anio) {
+                $query->whereYear('fecha_notificacion', (int) $anio);
+            })
+            ->with('jefeUsuario')
             ->orderByDesc('fecha_falta')
-            ->paginate(10);
+            ->orderByDesc('id')
+            ->paginate(10)
+            ->withQueryString();
 
-        return view('llamados_atencion.reporte', compact('registros'));
+        $totalLlamados = LlamadoAtencion::query()->count();
+        $llamadosFirmados = LlamadoAtencion::query()->where('firma_notificacion', 'si')->count();
+        $llamadosPendientes = LlamadoAtencion::query()
+            ->where(function ($query) {
+                $query->where('firma_notificacion', '!=', 'si')
+                    ->orWhereNull('firma_notificacion');
+            })
+            ->count();
+
+        $anios = LlamadoAtencion::query()
+            ->whereNotNull('fecha_notificacion')
+            ->selectRaw('YEAR(fecha_notificacion) as anio')
+            ->distinct()
+            ->orderByDesc('anio')
+            ->pluck('anio');
+
+        $currentPage = $registros->currentPage();
+        $lastPage = $registros->lastPage();
+        $pageStart = max(1, $currentPage - 2);
+        $pageEnd = min($lastPage, $currentPage + 2);
+
+        return view('llamados_atencion.reporte', compact(
+            'registros',
+            'totalLlamados',
+            'llamadosFirmados',
+            'llamadosPendientes',
+            'search',
+            'firma_notificacion',
+            'anio',
+            'anios',
+            'currentPage',
+            'lastPage',
+            'pageStart',
+            'pageEnd'
+        ));
     }
 
     public function generarPdfSeleccion(Request $request)
