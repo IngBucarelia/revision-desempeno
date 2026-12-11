@@ -41,6 +41,8 @@
 <x-app-layout title="Llamados y Recordatorios | Revisión de Desempeño" lang="es">
     @push('head')
         <link rel="stylesheet" href="{{ asset('css/module-crud.css') }}?v={{ filemtime(public_path('css/module-crud.css')) }}">
+        <link rel="stylesheet" href="{{ asset('css/fix-filters.css') }}?v={{ filemtime(public_path('css/fix-filters.css')) }}">
+        <script src="{{ asset('js/server-filters.js') }}?v={{ filemtime(public_path('js/server-filters.js')) }}" defer></script>
     @endpush
 
     <x-appbar section="Talento y Contratos" title="Llamados y Recordatorios" />
@@ -1464,45 +1466,6 @@
                 document.querySelectorAll('[data-tab-target]').forEach((button) => {
                     button.addEventListener('click', () => {
                         document.getElementById(button.dataset.tabTarget)?.click();
-                    });
-                });
-
-                document.querySelectorAll('[data-server-filters]').forEach((filterForm) => {
-                    const searchInput = filterForm.querySelector('[data-filter-search]');
-                    const clearButton = filterForm.querySelector('[data-filter-clear]');
-                    const selects = filterForm.querySelectorAll('[data-filter-select]');
-                    let debounceTimer;
-
-                    const submitFilters = () => {
-                        if (typeof filterForm.requestSubmit === 'function') {
-                            filterForm.requestSubmit();
-                        } else {
-                            filterForm.submit();
-                        }
-                    };
-
-                    searchInput?.addEventListener('input', () => {
-                        if (clearButton) clearButton.hidden = searchInput.value.trim() === '';
-                        window.clearTimeout(debounceTimer);
-                        debounceTimer = window.setTimeout(submitFilters, 450);
-                    });
-
-                    clearButton?.addEventListener('click', () => {
-                        if (searchInput) searchInput.value = '';
-                        if (clearButton) clearButton.hidden = true;
-                        window.clearTimeout(debounceTimer);
-                        submitFilters();
-                    });
-
-                    selects.forEach((select) => {
-                        select.addEventListener('change', () => {
-                            window.clearTimeout(debounceTimer);
-                            submitFilters();
-                        });
-                    });
-
-                    filterForm.addEventListener('submit', () => {
-                        window.clearTimeout(debounceTimer);
                     });
                 });
             })();
