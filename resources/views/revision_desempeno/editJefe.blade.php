@@ -63,7 +63,7 @@
                                                 <td><strong>Fecha Vencimiento</strong></td>
                                                 <td>{{ $revision->fecha_vencimiento }}</td>
                                                 <td><strong>Estado Actual</strong></td>
-                                                <td class="fw-bold">{{ ucfirst($revision->estado) }}</td>
+                                                <td class="fw-bold">{{ $revision->etapaEtiqueta() }}</td>
                                             </tr>
                                         </table>
                                     </div>
@@ -417,11 +417,10 @@
                                                             $usuarioId = auth()->id();
                                                         @endphp
 
-                                                        @if($usuarioId == 36 && $revision->reviso_director_agronomico == 0)
+                                                        @if($usuarioId == 36 && empty($revision->jefe_firma))
 
-                                                            {{-- Director agronómico: aprueba y pasa a jefe --}}
+                                                            {{-- Director agronómico: primera aprobación, continúa en Jefatura --}}
                                                            <td colspan="5"><strong>La revisión pasará al estado pendiente de Aprobación Director agronómico</strong></td> 
-                                                            <input type="hidden" name="reviso_director_agronomico" value="1">
                                                             <input type="hidden" name="estado" value="jefe">
 
                                                         @else
@@ -441,7 +440,6 @@
                                                                     </option>
                                                                 @endforeach
                                                             </select></td> 
-                                                             <input type="hidden" name="reviso_director_agronomico" value="2">
 
                                                         @endif
 

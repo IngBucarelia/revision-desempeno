@@ -12,10 +12,10 @@
 
     // Ruta de bandeja pendiente según rol
     $pendingRevisionRoute = match (true) {
-        $roleId === 2 => route('revision_desempeno.lista.gh'),
-        in_array($roleId, [3, 11, 13], true) => route('revision_desempeno.lista.sst'),
-        in_array($roleId, [4, 10], true) => route('revision_desempeno.lista.jefe'),
-        in_array($roleId, [5, 12], true) => route('revision_desempeno.lista.gerencia'),
+        $roleId === 2 => route('revision_desempeno.index', ['etapa' => 'gh']),
+        in_array($roleId, [3, 11, 13], true) => route('revision_desempeno.index', ['etapa' => 'sst']),
+        in_array($roleId, [4, 10], true) => route('revision_desempeno.index', ['etapa' => 'jefe']),
+        $roleId === 5 => route('revision_desempeno.index', ['etapa' => 'gerencia']),
         default => route('revision_desempeno.index'),
     };
 @endphp
@@ -247,8 +247,8 @@
                             </ul>
 
                             <footer class="module-card-footer">
-                                <a href="{{ route('RevisionDesempeno') }}" class="module-hub-link">
-                                    <span>Abrir panel del módulo</span>
+                                <a href="{{ route('revision_desempeno.index') }}" class="module-hub-link">
+                                    <span>Abrir bandeja del módulo</span>
                                     <span aria-hidden="true">→</span>
                                 </a>
                             </footer>

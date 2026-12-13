@@ -130,7 +130,9 @@ Route::middleware(['auth'])->group(function () {
     
     // rutas de las vistas con permisos de sesion 
     Route::get('/dashboard', function () {return view('dashboard');});
-    Route::get('/revisiondempeno', function () {return view('RevisionDesempeno');})->name('RevisionDesempeno');
+    Route::get('/revisiondempeno', function () {
+        return redirect()->route('revision_desempeno.index');
+    })->name('RevisionDesempeno');
     Route::get('/EmpleadosColaboradores', function () {return view('EmpleadosColaboradores');})->name('EmpleadosColaboradores');
     Route::get('/FaltasDisciplinarias', function () {return view('FaltasDisciplinarias');})->name('FaltasDisciplinarias');
     
@@ -215,6 +217,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/llamados/importar', [LlamadoImportController::class, 'import'])->name('llamados.importar');
 
     Route::get('/procesos/importar', [ProcesoDisciplinarioImportController::class, 'showForm'])->name('procesos.importar.form');
+    Route::get('/procesos/importar/plantilla', [ProcesoDisciplinarioImportController::class, 'plantilla'])->name('procesos.importar.plantilla');
     Route::post('/procesos/importar', [ProcesoDisciplinarioImportController::class, 'import'])->name('procesos.importar');
 
     Route::get('/empleados/importar', [EmpleadoImportController::class, 'showForm'])->name('empleados.importar.form');
@@ -383,7 +386,7 @@ Route::middleware(['auth'])->group(function () {
     // Guardar una nueva revisión
     Route::post('/revision_desempeno', [RevisionDesempenoController::class, 'store'])->name('revision_desempeno.store');
     // Mostrar una sola revisión (opcional)
-    Route::get('/revision_desempeno/{id}', [RevisionDesempenoController::class, 'show'])->name('revision_desempeno.show');
+    Route::get('/revision_desempeno/{id}', [RevisionDesempenoController::class, 'detalleRevision'])->name('revision_desempeno.show');
     // Mostrar formulario de edición
     Route::get('/revision_desempeno/{id}/edit', [RevisionDesempenoController::class, 'edit'])->name('revision_desempeno.edit');
     // Actualizar una revisión
@@ -408,12 +411,12 @@ Route::middleware(['auth'])->group(function () {
     Route::get('revision_desempeno/detalle/{id}', [RevisionDesempenoController::class, 'detalleRevision'])->name('revision_desempeno.detalle');
 
 
-    Route::get('/revision-desempeno/lista-gh', [RevisionDesempenoController::class, 'listaGh'])->name('revision_desempeno.lista.gh');
-    Route::get('/revision-desempeno/lista-sst', [RevisionDesempenoController::class, 'listaSst'])->name('revision_desempeno.lista.sst');
-    Route::get('/revision-desempeno/lista-jefe', [RevisionDesempenoController::class, 'listaJefe'])->name('revision_desempeno.lista.jefe');
-    Route::get('/revision-desempeno/lista-gerencia', [RevisionDesempenoController::class, 'listaGerencia'])->name('revision_desempeno.lista.gerencia');
-    Route::get('/revision-desempeno/Terminados', [RevisionDesempenoController::class, 'terminados'])->name('revision_desempeno.lista.terminados');
-    Route::get('/revision-desempeno/TerminadosNo', [RevisionDesempenoController::class, 'terminadosNo'])->name('revision_desempeno.lista.terminadosNo');
+    Route::get('/revision-desempeno/lista-gh', fn () => redirect()->route('revision_desempeno.index', ['etapa' => 'gh']))->name('revision_desempeno.lista.gh');
+    Route::get('/revision-desempeno/lista-sst', fn () => redirect()->route('revision_desempeno.index', ['etapa' => 'sst']))->name('revision_desempeno.lista.sst');
+    Route::get('/revision-desempeno/lista-jefe', fn () => redirect()->route('revision_desempeno.index', ['etapa' => 'jefe']))->name('revision_desempeno.lista.jefe');
+    Route::get('/revision-desempeno/lista-gerencia', fn () => redirect()->route('revision_desempeno.index', ['etapa' => 'gerencia']))->name('revision_desempeno.lista.gerencia');
+    Route::get('/revision-desempeno/Terminados', fn () => redirect()->route('revision_desempeno.index', ['vista' => 'terminadas', 'cumple' => 'si']))->name('revision_desempeno.lista.terminados');
+    Route::get('/revision-desempeno/TerminadosNo', fn () => redirect()->route('revision_desempeno.index', ['vista' => 'terminadas', 'cumple' => 'no']))->name('revision_desempeno.lista.terminadosNo');
 
     Route::get('/buscar-faltas/{cedula}', [RevisionDesempenoController::class, 'buscarFaltas']);
     Route::get('/faltas-trabajador/{cedula}', [RevisionDesempenoController::class, 'verFaltas'])->name('faltas.trabajador.detalle');

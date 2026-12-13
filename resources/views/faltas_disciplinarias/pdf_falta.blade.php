@@ -116,9 +116,13 @@
         <table style="width: 100%;">
             <tr>
                 <td style="border: none;">
-                    <strong class="etiqueta">Firma del Director de área:</strong><br><img src="{{ public_path($proceso->firma_empleado) }}"
-     style="max-width:175px; max-height:90px;"><br><span class="linea-firma"></span>
-</span><br><strong class="etiqueta">Fecha y hora:</strong><br><br><br></span>
+                    <strong class="etiqueta">Firma del Director de área:</strong><br>
+                    @if(!empty($proceso->firma_empleado) && is_file(public_path($proceso->firma_empleado)))
+                        <img src="{{ public_path($proceso->firma_empleado) }}" style="max-width:175px; max-height:90px;"><br>
+                    @else
+                        <br><br><br>
+                    @endif
+                    <span class="linea-firma"></span><br><strong class="etiqueta">Fecha y hora:</strong><br><br><br>
                 </td>               
            
            

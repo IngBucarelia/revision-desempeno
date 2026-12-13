@@ -193,7 +193,7 @@
                                             value="{{ old('gh_fecha', $revision->gh_fecha ? \Carbon\Carbon::parse($revision->gh_fecha)->format('Y-m-d') : now()->format('Y-m-d')) }}">
                                     </td>
                                     <td colspan="2">
-                                        <input hidden type="text" name="estado" value="diligenciado_gh">
+                                        <input hidden type="text" name="estado" value="jefe">
                                     </td>
                                 </tr>
 

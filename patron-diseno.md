@@ -20,7 +20,8 @@ Los siguientes módulos ya implementan este patrón:
 3. **Otrosí** (`resources/views/otrosis/`)
 4. **Empleados** (`resources/views/empleados/`)
 5. **Llamados y Recordatorios / Reporte** (`resources/views/llamados_atencion/`)
-6. **Colaboradores** (por implementar, seguirá el mismo patrón)
+6. **Faltas Disciplinarias** (`resources/views/faltas_disciplinarias/`)
+7. **Colaboradores** (por implementar, seguirá el mismo patrón)
 
 ---
 
@@ -316,6 +317,23 @@ Las íconos usan colores: `--emerald`, `--teal`, `--amber`, `--sky`, `--rose`.
 - Sub-vista de reporte (`reporte.blade.php`):
   - Botón en hero `Volver a llamados de atención` (`module-hero-cta--secondary`) hacia `route('llamados_atencion.index')`.
   - Filtros (`search`, `firma_notificacion`, `anio`), tabla con selección múltiple (`form="form-pdf-seleccionados"`), `.table-user-cell`, fecha `d/m/Y`, `.table-pill` (`Firmado` / `Pendiente`), acciones y paginación todo dentro de `.module-panel > .module-tabpanel-inner`.
+
+### Faltas Disciplinarias (`faltas_disciplinarias/`)
+
+- Menú lateral: enlace directo único **Faltas Disciplinarias** (`route('faltas_disciplinarias.index')`), sin submenús desplegables.
+- Pestañas `Faltas Disciplinarias` y `Movimientos` dentro de `.module-panel` con `fix-filters.css` y `server-filters.js`.
+- Filtros en barra: búsqueda (`search`), `estado` (`1..6` y `0`), `clase_falta`, `anio` y rango de fechas (`fecha_inicio`, `fecha_fin`).
+- Tabla `.module-table--compact` agrupada por trabajador (un empleado aparece una sola vez):
+  - Columnas: `Empleado` (solo avatar + nombre), `Cédula`, `# Contrato`, `Faltas` (badge desplegable para abrir/cerrar la lista de procesos de ese empleado), `Llamados` (conteo real en `llamados_atencion` con modal `#modal-llamados-trabajador`), `Última falta`, `Estado` y `Acciones`.
+  - Cuando un trabajador tiene varias faltas, el botón de despliegue abre la subfila con cada proceso individual y sus acciones (`ver`, `gestionar etapa`, `editar`, `imprimir PDF`, `desactivar`).
+- Modales (`corp-dialog corp-dialog--wide`):
+  - `modal-crear-falta`: autocompletado de trabajador por cédula (`/buscar-empleado/{documento}`).
+  - `modal-editar-falta`: edición completa de datos base de la falta.
+  - `modal-ver-falta`: ficha completa con soportes PDF, descargos y decisiones.
+  - `modal-gestionar-falta`: gestión contextual por etapa (`1` citación a descargos, `2` descargos/cuestionario, `3` decisión, `4` apelación, `5` respuesta a apelación).
+  - `modal-llamados-trabajador`: lista de llamados de atención asociados a la cédula del trabajador.
+  - `modal-importar-faltas`: guía de requisitos, tabla de columnas, descarga de plantilla CSV (`procesos.importar.plantilla`) y carga `.xlsx/.xls/.csv`.
+  - `modal-eliminar-falta`: confirmación compacta de baja lógica.
 
 ### Colaboradores (Por implementar)
 

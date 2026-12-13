@@ -114,7 +114,7 @@
                                             <td><strong>Fecha Vencimiento</strong></td>
                                             <td>{{ $revision->fecha_vencimiento }}</td>
                                             <td><strong>Estado Actual</strong></td>
-                                            <td class="fw-bold text-success">{{ ucfirst($revision->estado) }}</td>
+                                            <td class="fw-bold text-success">{{ $revision->etapaEtiqueta() }}</td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -342,8 +342,8 @@
                                                 <td>
                                                     <select name="gerencia_cumple" class="form-control mx-auto" style="max-width:300px;" required>
                                                         <option value="">Seleccione</option>
-                                                        <option value="Si" {{ $revision->gerencia_cumple == 'Si' ? 'selected' : '' }}>Sí</option>
-                                                        <option value="No" {{ $revision->gerencia_cumple == 'No' ? 'selected' : '' }}>No</option>
+                                                        <option value="si" {{ $revision->gerenciaCumpleNormalizado() === 'si' ? 'selected' : '' }}>Sí</option>
+                                                        <option value="no" {{ $revision->gerenciaCumpleNormalizado() === 'no' ? 'selected' : '' }}>No</option>
                                                     </select>
                                                 </td>
                                             </tr>

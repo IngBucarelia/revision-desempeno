@@ -325,22 +325,6 @@
                                 </td>
                             </tr>
 
-                            <tr>
-                                
-
-                                <td>Revisó Director Agronómico</td>
-                                <td>
-                                    <select name="reviso_director_agronomico" class="form-control">
-                                        <option value="">Seleccione</option>
-                                        <option value="1" {{ $registro->reviso_director_agronomico == 1 ? 'selected' : '' }}>Sí</option>
-                                        <option value="0" {{ $registro->reviso_director_agronomico == 0 ? 'selected' : '' }}>No</option>
-                                    </select>
-                                </td>
-
-                                <td></td><td></td>
-                            </tr>
-
-
                         {{-- ================= GERENCIA ================= --}}
                         <tr>
                             <td colspan="6" style="background:rgba(94,128,80,0.416);text-align:center;">

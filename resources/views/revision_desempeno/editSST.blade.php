@@ -64,7 +64,7 @@
                                             <td><strong>Fecha Vencimiento</strong></td>
                                             <td>{{ $revision->fecha_vencimiento }}</td>
                                             <td><strong>Estado Actual</strong></td>
-                                            <td class="fw-bold">{{ ucfirst($revision->estado) }}</td>
+                                            <td class="fw-bold">{{ $revision->etapaEtiqueta() }}</td>
                                         </tr>
                                     </table>
                                 </div>
@@ -250,7 +250,6 @@
                                         <tr>
                                             <td><strong>Estado de Revisión</strong></td>
                                             <td colspan="3">
-                                                <input hidden type="text" name="estado" value="diligenciado_sst" readonly>
                                                 Revisado por Jefe Área
                                             </td>
                                         </tr>
@@ -316,8 +315,6 @@
                                                     <td>
                                                         <input type="date" name="sst_fecha" class="form-control" require
                                                                value="{{ $revision->sst_fecha ?? now()->toDateString() }}">
-                                                                <input type="hidden" name="asignado_gerencia" class="form-control" require
-                                                               value="52">
                                                     </td>
                                                 </tr>
                                     
@@ -406,8 +403,8 @@
                                                     <td colspan="3" class="align-middle">
                                                         <div class="col-md-6">
                                                             <label for="fecha_vencimiento"><span style="color: #218838">Estado de Revision :</span></label>
-                                                            <input hidden type="text" name="estado" class="form-control" value="gerencia" placeholder="Pendiente Gestion Humana" readonly>
-                                                            <p>Pendiente Seguridad Salud en el Trabajo</p>
+                                                            <input hidden type="text" name="estado" class="form-control" value="gerencia" readonly>
+                                                            <p>Pendiente Gerencia</p>
                                                         </div>
                                                     </td>
                                                 </tr>

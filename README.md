@@ -23,7 +23,7 @@ Aplicación web empresarial desarrollada en **Laravel 12** para la gestión inte
 
 El sistema centraliza y digitaliza los flujos críticos del área de Talento Humano y Operaciones:
 
-- **Evaluar el desempeño de trabajadores** mediante un flujo secuencial entre áreas (Gestión Humana → SST → Jefe Inmediato → Gerencia) previo a renovaciones o terminaciones de contrato, con recordatorios automáticos por correo electrónico.
+- **Evaluar el desempeño de trabajadores** mediante un flujo secuencial entre áreas (Gestión Humana → Jefe Inmediato → SST → Gerencia) previo a renovaciones o terminaciones de contrato, con recordatorios automáticos por correo electrónico.
 - **Gestionar procesos disciplinarios completos** desde el reporte de la falta hasta la citación, cuestionarios dinámicos, acta de descargos (respuestas en JSON, testigos y firmas), primera decisión, apelación y decisión final.
 - **Registrar llamados de atención, recordatorios, inasistencias y suspensiones**, incluyendo constancia de recibido en llamados y cargas masivas desde Excel/CSV.
 - **Administrar la Zona de Gestación** para el seguimiento de trabajadoras o beneficiarias en estado de gestación.
@@ -80,13 +80,13 @@ El control de acceso combina el middleware `auth`, el middleware `role` (`App\Ht
 
 | `role_id` | Perfil funcional en vistas/controladores | Acceso principal en el sistema |
 | :---: | :--- | :--- |
-| `1` | **Administrador** | Acceso total a todos los módulos, bandejas de revisión, historiales, reportes, recordatorios por correo, zona de gestación y usuarios. |
-| `2` | **Gestión Humana** | Revisiones (crear, listar, bandeja GH, bandeja Jefe, terminadas, movimientos, reportes y recordatorios), Faltas Disciplinarias (gestión completa), Llamados/Recordatorios, *Otrosí*, Empleados y Colaboradores. |
-| `3` | **SST** | Bandeja **Pendientes SST** en Revisión de Desempeño. |
-| `9`, `10`, `11`, `13` | **Roles operativos / Jefaturas / SST** | Acceso segmentado según `sidebar.blade.php` y `dashboard.blade.php`: creación/reporte de faltas y llamados (`9`, `10`, `11`, `13`), bandejas de revisión SST (`11`, `13`) y Jefe (`10`, `13`). |
-| `12` | **Dirección / Gerencia / Supervisión ampliada** | Acceso en `sidebar.blade.php` y `dashboard.blade.php` a Revisiones (todas las bandejas incluida Gerencia, terminadas y reportes), Faltas/Llamados (creación), Zona de Gestación, Novedades de Contrato, *Otrosí*, Empleados y Colaboradores. |
+| `1` | **Administrador** | Acceso total a todos los módulos, bandeja única de revisión, historiales, reportes, recordatorios por correo, zona de gestación y usuarios. |
+| `2` | **Gestión Humana** | Revisiones (crear, bandeja única con GH, Jefe y terminadas, movimientos, reportes y recordatorios), Faltas Disciplinarias (gestión completa), Llamados/Recordatorios, *Otrosí*, Empleados y Colaboradores. |
+| `3` | **SST** | Bandeja única de Revisión de Desempeño con alcance a los pendientes SST asignados. |
+| `9`, `10`, `11`, `13` | **Roles operativos / Jefaturas / SST** | Acceso segmentado según `sidebar.blade.php` y `dashboard.blade.php`: creación/reporte de faltas y llamados (`9`, `10`, `11`, `13`) y bandeja única de revisión con alcance SST (`11`, `13`) y Jefe (`10`, `13`). El rol `9` tiene lectura general sin acciones de edición. |
+| `12` | **Dirección / Gerencia / Supervisión ampliada** | Acceso en `sidebar.blade.php` y `dashboard.blade.php` a la bandeja completa de Revisiones (incluida Gerencia, terminadas y reportes), Faltas/Llamados (creación), Zona de Gestación, Novedades de Contrato, *Otrosí*, Empleados y Colaboradores. |
 
-> *Nota:* Algunos formularios y controles heredan o validan también los IDs `4` (Jefe) y `5` (Gerencia) en `RevisionDesempeno.blade.php` y `RevisionDesempenoController` (donde cualquier usuario distinto de `role_id !== 1` ve las revisiones asignadas a su `user->id`).
+> *Nota:* La bandeja `/revision_desempeno` aplica el alcance por rol automáticamente. Las rutas antiguas de listados redirigen a esta bandeja y los paneles históricos fueron retirados.
 
 ---
 
@@ -101,19 +101,21 @@ Creación (estado: gh)
    │
    ▼
 [1. Gestión Humana]  ──► Consulta AJAX de faltas, llamados, sanciones, inasistencias y suspensiones por cédula.
-   │                     Registra observaciones, firma digital (imagen) y asigna responsable SST.
-   ▼ (estado: sst)
-[2. SST]             ──► Evalúa cumplimiento SG-SST y hábitos/comportamientos, adjunta firma y asigna Jefe.
-   │
+   │                     Registra observaciones y firma digital (imagen).
    ▼ (estado: jefe)
-[3. Jefe Inmediato]  ──► Evalúa labor actual, calidad, cumplimiento, productividad y relaciones; firma y asigna Gerencia.
+[2. Jefe Inmediato]  ──► Evalúa labor actual, calidad, cumplimiento, productividad y relaciones;
+   │                     firma y asigna el responsable de SST.
+   ▼ (estado: sst)
+[3. SST]             ──► Evalúa cumplimiento SG-SST y hábitos/comportamientos; firma y pasa a Gerencia.
    │
    ▼ (estado: gerencia)
 [4. Gerencia]        ──► Define autorización final (`gerencia_cumple`: `si` / `no`), firma y cierra.
    │
    ▼ (estado: terminado)
-[Paneles y Reportes] ──► Clasificación en "Sí Cumple" / "No Cumple", PDF individual/múltiple por rango de fechas y enlace a Otrosí.
+[Bandeja única]      ──► Clasificación en "Sí cumple" / "No cumple", PDF individual/múltiple por rango de fechas y enlace a Otrosí.
 ```
+
+> **Compatibilidad:** los estados históricos `diligenciado_gh` y `diligenciado_sst` se leen como `jefe` y `gerencia`, respectivamente. El resultado `gerencia_cumple` se unifica internamente en `si` / `no` y `null` (pendiente).
 
 - **Recordatorios automáticos de pendientes:**
   - Desde la interfaz mediante el botón **Enviar recordatorio** (`POST /revision-desempeno/enviar-recordatorios`).

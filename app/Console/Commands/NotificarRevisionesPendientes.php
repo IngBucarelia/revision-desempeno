@@ -18,24 +18,22 @@ class NotificarRevisionesPendientes extends Command
         // Array para acumular pendientes por usuario
         $pendientesPorUsuario = [];
 
-        $revisiones = RevisionDesempeno::whereNotIn('estado', ['gerencia', 'terminado'])
-            ->get();
+        $revisiones = RevisionDesempeno::where('status', '!=', 0)->get();
 
         foreach ($revisiones as $rev) {
 
-            // GH
-            if ($rev->asignado_gh && is_null($rev->gh_diligenciado_por)) {
-                $pendientesPorUsuario[$rev->asignado_gh][] = $rev->id;
+            if ($rev->etapaActual() === RevisionDesempeno::ESTADO_TERMINADO) {
+                continue;
             }
 
-            // SST
-            if ($rev->asignado_sst && is_null($rev->sst_diligenciado_por)) {
-                $pendientesPorUsuario[$rev->asignado_sst][] = $rev->id;
+            $usuarioId = $rev->responsableActual();
+
+            if (! $usuarioId && $rev->etapaActual() === RevisionDesempeno::ESTADO_GERENCIA) {
+                $usuarioId = User::where('role_id', 5)->value('id');
             }
 
-            // JEFE
-            if ($rev->jefe && is_null($rev->jefe_diligenciado_por)) {
-                $pendientesPorUsuario[$rev->jefe][] = $rev->id;
+            if ($usuarioId) {
+                $pendientesPorUsuario[$usuarioId][] = $rev->id;
             }
         }
 

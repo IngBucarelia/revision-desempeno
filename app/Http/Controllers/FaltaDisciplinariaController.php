@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\ClaseFalta;
+use App\Models\LlamadoAtencion;
+use App\Models\TipoFalta;
 use Illuminate\Http\Request;
 use App\Models\FaltaDisciplinaria;
 use App\Models\Empleado;
@@ -10,6 +12,8 @@ use Illuminate\Support\Facades\Log;
 use App\Models\MovimientoProceso;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Barryvdh\DomPDF\Facade\Pdf;
 use setasign\Fpdi\Fpdi;
 use App\Mail\CustomEmail;
@@ -49,340 +53,344 @@ class FaltaDisciplinariaController extends Controller {
 
     public function index(Request $request)
     {
-        $query = $request->input('search');
+        $activeTab = $request->input('tab') === 'movimientos' ? 'movimientos' : 'faltas';
 
-        $faltas = FaltaDisciplinaria::where('estado', 1)
-            // 🔹 SOLO desde febrero 2026 en adelante
-            ->where('created_at', '>=', '2026-02-01 00:00:00')
+        $search = trim((string) $request->input('search', ''));
+        $claseFalta = trim((string) $request->input('clase_falta', ''));
+        $estado = trim((string) $request->input('estado', ''));
+        $anio = trim((string) $request->input('anio', ''));
+        $fechaInicio = trim((string) $request->input('fecha_inicio', ''));
+        $fechaFin = trim((string) $request->input('fecha_fin', ''));
 
-            ->when($query, function ($q) use ($query) {
-                $q->where(function ($subquery) use ($query) {
-                    $subquery->where('nombre_trabajador', 'LIKE', "%$query%")
-                        ->orWhere('numero_documento_trabajador', 'LIKE', "%$query%")
-                        ->orWhere('fecha_reporte', 'LIKE', "%$query%")
-                        ->orWhere('fecha_falta', 'LIKE', "%$query%")
-                        ->orWhere('clase_falta', 'LIKE', "%$query%")
-                        ->orWhere('labor', 'LIKE', "%$query%");
+        $baseQuery = FaltaDisciplinaria::query()
+            ->when($estado !== '' && is_numeric($estado), function ($query) use ($estado) {
+                $query->where('estado', (int) $estado);
+            }, function ($query) {
+                $query->where('estado', '!=', 0);
+            })
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($subquery) use ($search) {
+                    $subquery->where('nombre_trabajador', 'LIKE', "%{$search}%")
+                        ->orWhere('numero_documento_trabajador', 'LIKE', "%{$search}%")
+                        ->orWhere('codigo', 'LIKE', "%{$search}%")
+                        ->orWhere('labor', 'LIKE', "%{$search}%")
+                        ->orWhere('clase_falta', 'LIKE', "%{$search}%")
+                        ->orWhere('descripcion_falta', 'LIKE', "%{$search}%");
                 });
             })
-            ->latest()
-            ->paginate(5);
+            ->when($claseFalta !== '', function ($query) use ($claseFalta) {
+                $query->where('clase_falta', $claseFalta);
+            })
+            ->when($anio !== '' && ctype_digit($anio), function ($query) use ($anio) {
+                $query->whereYear('fecha_falta', (int) $anio);
+            })
+            ->when($fechaInicio !== '', function ($query) use ($fechaInicio) {
+                $query->whereDate('fecha_falta', '>=', $fechaInicio);
+            })
+            ->when($fechaFin !== '', function ($query) use ($fechaFin) {
+                $query->whereDate('fecha_falta', '<=', $fechaFin);
+            });
 
-        if ($request->ajax()) {
-            return view('faltas_disciplinarias.index', compact('faltas'))->render();
-        }
+        $totalFaltasFiltradas = (clone $baseQuery)->count();
 
-        return view('faltas_disciplinarias.index', compact('faltas'));
+        $faltas = (clone $baseQuery)
+            ->selectRaw('numero_documento_trabajador, MAX(fecha_falta) as ultima_fecha, MAX(id) as ultimo_id, COUNT(*) as total_faltas')
+            ->groupBy('numero_documento_trabajador')
+            ->orderByDesc('ultima_fecha')
+            ->orderByDesc('ultimo_id')
+            ->paginate(12, ['*'], 'page')
+            ->withQueryString()
+            ->appends(['tab' => 'faltas']);
+
+        $faltas->withPath(route('faltas_disciplinarias.index'));
+
+        $documentosPagina = $faltas->pluck('numero_documento_trabajador')->filter()->values()->all();
+
+        $faltasPorTrabajador = empty($documentosPagina)
+            ? collect()
+            : (clone $baseQuery)
+                ->with(['descargoDetalles', 'cuestionarios'])
+                ->whereIn('numero_documento_trabajador', $documentosPagina)
+                ->orderByDesc('fecha_falta')
+                ->orderByDesc('id')
+                ->get()
+                ->groupBy('numero_documento_trabajador');
+
+        $llamadosPorTrabajador = empty($documentosPagina)
+            ? collect()
+            : LlamadoAtencion::query()
+                ->whereIn('documento', $documentosPagina)
+                ->where('estado', '!=', 0)
+                ->orderByDesc('fecha_notificacion')
+                ->orderByDesc('id')
+                ->get()
+                ->groupBy('documento');
+
+        $movSearch = trim((string) $request->input('mov_search', ''));
+        $movAccion = trim((string) $request->input('mov_accion', ''));
+        $movAnio = trim((string) $request->input('mov_anio', ''));
+
+        $movimientos = MovimientoProceso::query()
+            ->with(['proceso', 'usuario'])
+            ->when($movSearch !== '', function ($query) use ($movSearch) {
+                $query->where(function ($subquery) use ($movSearch) {
+                    $subquery->where('codigo_proceso', 'LIKE', "%{$movSearch}%")
+                        ->orWhere('accion', 'LIKE', "%{$movSearch}%")
+                        ->orWhereHas('usuario', function ($usuarioQuery) use ($movSearch) {
+                            $usuarioQuery->where('name', 'LIKE', "%{$movSearch}%");
+                        })
+                        ->orWhereHas('proceso', function ($procesoQuery) use ($movSearch) {
+                            $procesoQuery->where('nombre_trabajador', 'LIKE', "%{$movSearch}%")
+                                ->orWhere('numero_documento_trabajador', 'LIKE', "%{$movSearch}%");
+                        });
+                });
+            })
+            ->when($movAccion !== '', function ($query) use ($movAccion) {
+                $query->where('accion', $movAccion);
+            })
+            ->when($movAnio !== '' && ctype_digit($movAnio), function ($query) use ($movAnio) {
+                $query->whereYear('fecha_hora', (int) $movAnio);
+            })
+            ->orderByDesc('fecha_hora')
+            ->orderByDesc('id')
+            ->paginate(12, ['*'], 'page_mov')
+            ->withQueryString()
+            ->appends(['tab' => 'movimientos']);
+
+        $movimientos->withPath(route('faltas_disciplinarias.index'));
+
+        $totalFaltas = FaltaDisciplinaria::query()->where('estado', '!=', 0)->count();
+        $porGestionar = FaltaDisciplinaria::query()->where('estado', 1)->count();
+        $enDescargos = FaltaDisciplinaria::query()->where('estado', 2)->count();
+        $pendientesDecision = FaltaDisciplinaria::query()->whereIn('estado', [3, 4, 5])->count();
+        $finalizadas = FaltaDisciplinaria::query()->where('estado', 6)->count();
+        $totalMovimientos = MovimientoProceso::query()->count();
+
+        $tiposFalta = TipoFalta::query()->orderBy('nombre')->pluck('nombre');
+        $clasesFalta = ClaseFalta::query()->orderBy('nombre')->pluck('nombre');
+
+        $anios = FaltaDisciplinaria::query()
+            ->whereNotNull('fecha_falta')
+            ->selectRaw('YEAR(fecha_falta) as anio')
+            ->distinct()
+            ->orderByDesc('anio')
+            ->pluck('anio');
+
+        $estados = [
+            1 => 'Por gestionar',
+            2 => 'En descargos',
+            3 => 'Por tomar decisión',
+            4 => 'Primera decisión',
+            5 => 'En apelación',
+            6 => 'Decisión final',
+            0 => 'Desactivada',
+        ];
+
+        $acciones = MovimientoProceso::query()
+            ->select('accion')
+            ->distinct()
+            ->orderBy('accion')
+            ->pluck('accion');
+
+        $editId = session('edit_falta_id') ?? $request->input('editar');
+        $editRecord = $editId ? FaltaDisciplinaria::find($editId) : null;
+
+        $manageId = session('manage_falta_id') ?? $request->input('gestionar');
+        $manageRecord = $manageId ? FaltaDisciplinaria::with(['descargoDetalles', 'cuestionarios'])->find($manageId) : null;
+
+        return view('faltas_disciplinarias.index', compact(
+            'faltas',
+            'faltasPorTrabajador',
+            'llamadosPorTrabajador',
+            'totalFaltasFiltradas',
+            'movimientos',
+            'tiposFalta',
+            'clasesFalta',
+            'anios',
+            'estados',
+            'acciones',
+            'search',
+            'claseFalta',
+            'estado',
+            'anio',
+            'fechaInicio',
+            'fechaFin',
+            'movSearch',
+            'movAccion',
+            'movAnio',
+            'activeTab',
+            'totalFaltas',
+            'porGestionar',
+            'enDescargos',
+            'pendientesDecision',
+            'finalizadas',
+            'totalMovimientos',
+            'editRecord',
+            'manageRecord'
+        ));
     }
 
-
-        public function enDescargos(Request $request)
-        {
-            $query = $request->input('search');
-
-            $faltas = FaltaDisciplinaria::where('estado', 2) // Solo mostrar activas
-                ->when($query, function ($q) use ($query) {
-                    $q->where(function ($subquery) use ($query) {
-                        $subquery->where('nombre_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('numero_documento_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('fecha_reporte', 'LIKE', "%$query%")
-                                ->orWhere('fecha_falta', 'LIKE', "%$query%")
-                                ->orWhere('clase_falta', 'LIKE', "%$query%")
-                                ->orWhere('labor', 'LIKE', "%$query%");
-                    });
-                })
-                ->latest()
-                ->paginate(5);
-
-            if ($request->ajax()) {
-                return view('faltas_disciplinarias.gestionados', compact('faltas'))->render();
-            }
-
-            return view('faltas_disciplinarias.gestionados', compact('faltas'));
-        }
-
-        public function descargosPresentados(Request $request)
-        {
-            $query = $request->input('search');
-
-            $faltas = FaltaDisciplinaria::where('estado', 3) // Solo mostrar activas
-                ->when($query, function ($q) use ($query) {
-                    $q->where(function ($subquery) use ($query) {
-                        $subquery->where('nombre_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('numero_documento_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('fecha_reporte', 'LIKE', "%$query%")
-                                ->orWhere('fecha_falta', 'LIKE', "%$query%")
-                                ->orWhere('clase_falta', 'LIKE', "%$query%")
-                                ->orWhere('labor', 'LIKE', "%$query%");
-                    });
-                })
-                ->latest()
-                ->paginate(5);
-
-            if ($request->ajax()) {
-                return view('faltas_disciplinarias.descargospresentados', compact('faltas'))->render();
-            }
-
-            return view('faltas_disciplinarias.descargospresentados', compact('faltas'));
-        }
-
-        public function gestionados(Request $request)
-        {
-            $query = $request->input('search');
-
-            $faltas = FaltaDisciplinaria::where('estado', 2) // Solo mostrar activas
-                ->when($query, function ($q) use ($query) {
-                    $q->where(function ($subquery) use ($query) {
-                        $subquery->where('nombre_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('numero_documento_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('fecha_reporte', 'LIKE', "%$query%")
-                                ->orWhere('fecha_falta', 'LIKE', "%$query%")
-                                ->orWhere('clase_falta', 'LIKE', "%$query%")
-                                ->orWhere('labor', 'LIKE', "%$query%");
-                    });
-                })
-                ->latest()
-                ->paginate(5);
-
-            if ($request->ajax()) {
-                return view('faltas_disciplinarias.gestionados', compact('faltas'))->render();
-            }
-
-            return view('faltas_disciplinarias.gestionados', compact('faltas'));
-        }
-
-        public function pordesicion(Request $request)
-        {
-            $query = $request->input('search');
-
-            $faltas = FaltaDisciplinaria::where('estado', 3) // Solo mostrar activas
-                ->when($query, function ($q) use ($query) {
-                    $q->where(function ($subquery) use ($query) {
-                        $subquery->where('nombre_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('numero_documento_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('fecha_reporte', 'LIKE', "%$query%")
-                                ->orWhere('fecha_falta', 'LIKE', "%$query%")
-                                ->orWhere('clase_falta', 'LIKE', "%$query%")
-                                ->orWhere('labor', 'LIKE', "%$query%");
-                    });
-                })
-                ->latest()
-                ->paginate(5);
-
-            if ($request->ajax()) {
-                return view('faltas_disciplinarias.decidir', compact('faltas'))->render();
-            }
-
-            return view('faltas_disciplinarias.decidir', compact('faltas'));
-        }
-
-
-        public function primeraDesicion(Request $request)
-        {
-            $query = $request->input('search');
-
-            $faltas = FaltaDisciplinaria::where('estado', 4) // Solo mostrar activas
-                ->when($query, function ($q) use ($query) {
-                    $q->where(function ($subquery) use ($query) {
-                        $subquery->where('nombre_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('numero_documento_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('fecha_reporte', 'LIKE', "%$query%")
-                                ->orWhere('fecha_falta', 'LIKE', "%$query%")
-                                ->orWhere('clase_falta', 'LIKE', "%$query%")
-                                ->orWhere('labor', 'LIKE', "%$query%");
-                    });
-                })
-                ->latest()
-                ->paginate(5);
-
-            if ($request->ajax()) {
-                return view('faltas_disciplinarias.primeradesicion', compact('faltas'))->render();
-            }
-
-            return view('faltas_disciplinarias.primeradesicion', compact('faltas'));
-        }
-
-        public function yadecidido(Request $request)
-        {
-            $query = $request->input('search');
-
-            $faltas = FaltaDisciplinaria::where('estado', 6) // Solo mostrar activas
-                ->when($query, function ($q) use ($query) {
-                    $q->where(function ($subquery) use ($query) {
-                        $subquery->where('nombre_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('numero_documento_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('fecha_reporte', 'LIKE', "%$query%")
-                                ->orWhere('fecha_falta', 'LIKE', "%$query%")
-                                ->orWhere('clase_falta', 'LIKE', "%$query%")
-                                ->orWhere('labor', 'LIKE', "%$query%");
-                    });
-                })
-                ->latest()
-                ->paginate(5);
-
-            if ($request->ajax()) {
-                return view('faltas_disciplinarias.terminado', compact('faltas'))->render();
-            }
-
-            return view('faltas_disciplinarias.terminado', compact('faltas'));
-        }
-
-        public function apelacion(Request $request)
-        {
-            $query = $request->input('search');
-
-            $faltas = FaltaDisciplinaria::where('estado', 5) // Solo mostrar activas
-                ->when($query, function ($q) use ($query) {
-                    $q->where(function ($subquery) use ($query) {
-                        $subquery->where('nombre_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('numero_documento_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('fecha_reporte', 'LIKE', "%$query%")
-                                ->orWhere('fecha_falta', 'LIKE', "%$query%")
-                                ->orWhere('clase_falta', 'LIKE', "%$query%")
-                                ->orWhere('labor', 'LIKE', "%$query%");
-                    });
-                })
-                ->latest()
-                ->paginate(5);
-
-            if ($request->ajax()) {
-                return view('faltas_disciplinarias.apelacion ', compact('faltas'))->render();
-            }
-
-            return view('faltas_disciplinarias.apelacion', compact('faltas'));
-        }
-
-        public function descargos(Request $request)
-        {
-            $query = $request->input('search');
-
-            $faltas = FaltaDisciplinaria::where('estado', 2) // Solo mostrar activas
-                ->when($query, function ($q) use ($query) {
-                    $q->where(function ($subquery) use ($query) {
-                        $subquery->where('nombre_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('numero_documento_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('fecha_reporte', 'LIKE', "%$query%")
-                                ->orWhere('fecha_falta', 'LIKE', "%$query%")
-                                ->orWhere('clase_falta', 'LIKE', "%$query%")
-                                ->orWhere('labor', 'LIKE', "%$query%");
-                    });
-                })
-                ->latest()
-                ->paginate(5);
-
-            if ($request->ajax()) {
-                return view('faltas_disciplinarias.descargos', compact('faltas'))->render();
-            }
-
-            return view('faltas_disciplinarias.descargos', compact('faltas'));
-        }
-
-
-         public function yaRevisados(Request $request)
-        {
-            $query = $request->input('search');
-
-            $faltas = FaltaDisciplinaria::where('estado', 2) // Solo mostrar activas
-                ->when($query, function ($q) use ($query) {
-                    $q->where(function ($subquery) use ($query) {
-                        $subquery->where('nombre_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('numero_documento_trabajador', 'LIKE', "%$query%")
-                                ->orWhere('fecha_reporte', 'LIKE', "%$query%")
-                                ->orWhere('fecha_falta', 'LIKE', "%$query%")
-                                ->orWhere('clase_falta', 'LIKE', "%$query%")
-                                ->orWhere('labor', 'LIKE', "%$query%");
-                    });
-                })
-                ->latest()
-                ->paginate(5);
-
-            if ($request->ajax()) {
-                return view('faltas_disciplinarias.index', compact('faltas'))->render();
-            }
-
-            return view('faltas_disciplinarias.index', compact('faltas'));
-        }
-
-    
-
-    public function create() {
-        $clasesFalta = ClaseFalta::all();
-        return view('faltas_disciplinarias.create', compact('clasesFalta'));
+    public function enDescargos(Request $request)
+    {
+        return redirect()->route('faltas_disciplinarias.index', ['estado' => 2]);
     }
+
+    public function descargosPresentados(Request $request)
+    {
+        return redirect()->route('faltas_disciplinarias.index', ['estado' => 3]);
+    }
+
+    public function gestionados(Request $request)
+    {
+        return redirect()->route('faltas_disciplinarias.index', ['estado' => 6]);
+    }
+
+    public function pordesicion(Request $request)
+    {
+        return redirect()->route('faltas_disciplinarias.index', ['estado' => 3]);
+    }
+
+    public function primeraDesicion(Request $request)
+    {
+        return redirect()->route('faltas_disciplinarias.index', ['estado' => 4]);
+    }
+
+    public function yadecidido(Request $request)
+    {
+        return redirect()->route('faltas_disciplinarias.index', ['estado' => 6]);
+    }
+
+    public function apelacion(Request $request)
+    {
+        return redirect()->route('faltas_disciplinarias.index', ['estado' => 5]);
+    }
+
+    public function descargos(Request $request)
+    {
+        return redirect()->route('faltas_disciplinarias.index', ['estado' => 2]);
+    }
+
+    public function yaRevisados(Request $request)
+    {
+        return redirect()->route('faltas_disciplinarias.index');
+    }
+
+    public function create()
+    {
+        return redirect()->route('faltas_disciplinarias.index', ['nuevo' => 1]);
+    }
+
+    public function edit($id)
+    {
+        FaltaDisciplinaria::findOrFail($id);
+
+        return redirect()->route('faltas_disciplinarias.index', ['editar' => $id]);
+    }
+
     public function gestionarFase1($id)
     {
-        $falta = FaltaDisciplinaria::findOrFail($id); // busca solo la falta que se seleccionó
+        $falta = FaltaDisciplinaria::findOrFail($id);
         return view('faltas_disciplinarias.fase1', compact('falta'));
     }
 
-public function store(Request $request)
-{ 
-  //  try {
-        $request->validate([
-            'numero_documento_trabajador' => 'required|exists:empleados,codigo',
-            'pdf_evidencia' => 'nullable|mimes:pdf|max:2048',
-            'firma_empleado' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
-        ]);
+    public function store(Request $request)
+    {
+        $validator = Validator::make(
+            $request->all(),
+            [
+                'codigo' => ['nullable', 'string', 'max:50'],
+                'numero_documento_trabajador' => ['required', 'string', 'max:50', 'exists:empleados,codigo'],
+                'nombre_trabajador' => ['nullable', 'string', 'max:255'],
+                'labor' => ['nullable', 'string', 'max:255'],
+                'fecha_reporte' => ['required', 'date'],
+                'hora_reporte' => ['nullable', 'string', 'max:20'],
+                'fecha_falta' => ['required', 'date'],
+                'hora_falta' => ['nullable', 'string', 'max:20'],
+                'tipo_falta' => ['required', 'string', 'max:100'],
+                'clase_falta' => ['required', 'string', 'max:100'],
+                'cantidad' => ['nullable', 'integer', 'min:0'],
+                'descripcion_falta' => ['required', 'string'],
+                'nombre_testigo' => ['nullable', 'string', 'max:255'],
+                'cargo_testigo' => ['nullable', 'string', 'max:255'],
+                'evidencias_adicionales' => ['nullable', 'string'],
+                'comentarios_adicionales' => ['nullable', 'string'],
+                'pdf_evidencia' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+                'firma_empleado' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+            ],
+            [
+                'numero_documento_trabajador.required' => 'Ingresa el número de documento del trabajador.',
+                'numero_documento_trabajador.exists' => 'El número de documento no está registrado en empleados.',
+                'fecha_reporte.required' => 'Selecciona la fecha de reporte.',
+                'fecha_falta.required' => 'Selecciona la fecha de la falta.',
+                'tipo_falta.required' => 'Selecciona el tipo de falta.',
+                'clase_falta.required' => 'Selecciona la clase de falta.',
+                'descripcion_falta.required' => 'Ingresa la descripción de la falta.',
+                'pdf_evidencia.mimes' => 'La evidencia debe ser un archivo PDF.',
+                'pdf_evidencia.max' => 'El PDF de evidencia no puede superar los 10 MB.',
+            ]
+        );
+
+        if ($validator->fails()) {
+            return redirect()
+                ->route('faltas_disciplinarias.index', ['nuevo' => 1])
+                ->withErrors($validator, 'create')
+                ->withInput();
+        }
 
         $empleado = Empleado::where('codigo', $request->numero_documento_trabajador)->first();
-
         if (!$empleado) {
-            return redirect()->route('empleados.create')
-                ->with('error', 'El número de documento no está registrado.');
+            return redirect()
+                ->route('faltas_disciplinarias.index', ['nuevo' => 1])
+                ->withErrors(['numero_documento_trabajador' => 'El número de documento no está registrado en empleados.'], 'create')
+                ->withInput();
         }
 
-        $data = $request->except(['firma_empleado']);
+        $data = $validator->validated();
+        unset($data['firma_empleado'], $data['pdf_evidencia']);
 
-        /* =========================
-           PDF EVIDENCIA
-        ==========================*/
+        $data['codigo'] = trim((string) ($data['codigo'] ?? '')) ?: ($empleado->numero_contrato ?: '0');
+        $data['nombre_trabajador'] = trim((string) ($data['nombre_trabajador'] ?? '')) ?: $empleado->nombre;
+        $data['labor'] = trim((string) ($data['labor'] ?? '')) ?: ($empleado->labor ?: 'Sin labor');
+        $data['cantidad'] = (int) ($data['cantidad'] ?? 0);
+        $data['usuario_id'] = Auth::id();
+        $data['estado'] = 1;
+
         if ($request->hasFile('pdf_evidencia')) {
-            $pdf = $request->file('pdf_evidencia');
-            $pdfName = time().'_'.$pdf->getClientOriginalName();
-            $pdf->move(public_path('storage/pdfs_faltas'), $pdfName);
-            $data['pdf_evidencia'] = 'storage/pdfs_faltas/'.$pdfName;
-        }
-
-        /* =========================
-           FIRMA EMPLEADO
-        ==========================*/
-        if ($request->hasFile('firma_empleado')) {
-            // Caso 1: Sube archivo
-            $file = $request->file('firma_empleado');
-            $filename = 'firma_emp_'.time().'.'.$file->getClientOriginalExtension();
-            $path = 'storage/firmas/'.$filename;
-
-            if (!file_exists(public_path('storage/firmas'))) {
-                mkdir(public_path('storage/firmas'), 0755, true);
+            if (!file_exists(public_path('storage/pdfs_faltas'))) {
+                mkdir(public_path('storage/pdfs_faltas'), 0755, true);
             }
-
-            $file->move(public_path('storage/firmas'), $filename);
-            $data['firma_empleado'] = $path;
-
-        } elseif (!empty(auth()->user()->firma)) {
-            // Caso 2: Toma la firma predeterminada del usuario
-            $data['firma_empleado'] = auth()->user()->firma;
-
-        } else {
-            // Caso 3: Ni subió archivo ni tiene firma configurada
-            return back()
-                ->withInput()
-                ->with('error', 'Debe existir una firma: suba una o registre su firma en su perfil.');
+            $pdf = $request->file('pdf_evidencia');
+            $pdfName = time() . '_' . $pdf->getClientOriginalName();
+            $pdf->move(public_path('storage/pdfs_faltas'), $pdfName);
+            $data['pdf_evidencia'] = 'storage/pdfs_faltas/' . $pdfName;
         }
 
-        $data['usuario_id'] = auth()->id();
+        if (Schema::hasColumn('faltas_disciplinarias', 'firma_empleado')) {
+            if ($request->hasFile('firma_empleado')) {
+                if (!file_exists(public_path('storage/firmas'))) {
+                    mkdir(public_path('storage/firmas'), 0755, true);
+                }
+                $file = $request->file('firma_empleado');
+                $filename = 'firma_emp_' . time() . '.' . $file->getClientOriginalExtension();
+                $file->move(public_path('storage/firmas'), $filename);
+                $data['firma_empleado'] = 'storage/firmas/' . $filename;
+            } elseif (!empty(Auth::user()?->firma)) {
+                $data['firma_empleado'] = Auth::user()->firma;
+            }
+        }
 
-        // Guardar Falta
         $falta = FaltaDisciplinaria::create($data);
 
-        // Enviar Correo
-        Mail::to('nromero@bucarelia.com.co')->send(new FaltaDisciplinariaCreada($falta));
+        try {
+            Mail::to('nromero@bucarelia.com.co')->send(new FaltaDisciplinariaCreada($falta));
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo enviar correo al registrar falta disciplinaria: ' . $e->getMessage());
+        }
 
-        // Registrar Movimiento
         MovimientoProceso::create([
             'proceso_id' => $falta->id,
-            'codigo_proceso' => $falta->codigo ?? $falta->id, // Fallback si no existe atributo codigo
-            'usuario_id' => auth()->id(),
+            'codigo_proceso' => $falta->codigo ?? (string) $falta->id,
+            'usuario_id' => Auth::id(),
             'accion' => 'Creación',
             'fecha_hora' => now(),
         ]);
@@ -390,12 +398,7 @@ public function store(Request $request)
         return redirect()
             ->route('faltas_disciplinarias.index')
             ->with('success', 'Falta disciplinaria registrada correctamente.');
-
-   // } catch (\Exception $e) {
-      //  Log::error("Error al guardar falta: ".$e->getMessage());
-     ///   return back()->with('error', 'Error del sistema: '.$e->getMessage());
-    //}
-}
+    }
 
     
 
@@ -409,11 +412,88 @@ public function store(Request $request)
 
 
 
-        public function update(Request $request, $id)
+    public function update(Request $request, $id)
     {
         $proceso = FaltaDisciplinaria::findOrFail($id);
 
-        // Solo los campos que esperas actualizar
+        // Compatibilidad con edición completa desde modal o actualización rápida
+        if ($request->has('descripcion_falta') || $request->has('tipo_falta')) {
+            $validator = Validator::make(
+                $request->all(),
+                [
+                    'codigo' => ['nullable', 'string', 'max:50'],
+                    'numero_documento_trabajador' => ['required', 'string', 'max:50', 'exists:empleados,codigo'],
+                    'nombre_trabajador' => ['required', 'string', 'max:255'],
+                    'labor' => ['required', 'string', 'max:255'],
+                    'fecha_reporte' => ['required', 'date'],
+                    'hora_reporte' => ['nullable', 'string', 'max:20'],
+                    'fecha_falta' => ['required', 'date'],
+                    'hora_falta' => ['nullable', 'string', 'max:20'],
+                    'tipo_falta' => ['required', 'string', 'max:100'],
+                    'clase_falta' => ['required', 'string', 'max:100'],
+                    'cantidad' => ['nullable', 'integer', 'min:0'],
+                    'descripcion_falta' => ['required', 'string'],
+                    'nombre_testigo' => ['nullable', 'string', 'max:255'],
+                    'cargo_testigo' => ['nullable', 'string', 'max:255'],
+                    'evidencias_adicionales' => ['nullable', 'string'],
+                    'comentarios_adicionales' => ['nullable', 'string'],
+                    'pdf_evidencia' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+                ],
+                [
+                    'numero_documento_trabajador.required' => 'Ingresa el número de documento del trabajador.',
+                    'numero_documento_trabajador.exists' => 'El número de documento no está registrado en empleados.',
+                    'nombre_trabajador.required' => 'Ingresa el nombre del trabajador.',
+                    'labor.required' => 'Ingresa la labor.',
+                    'fecha_reporte.required' => 'Selecciona la fecha de reporte.',
+                    'fecha_falta.required' => 'Selecciona la fecha de la falta.',
+                    'tipo_falta.required' => 'Selecciona el tipo de falta.',
+                    'clase_falta.required' => 'Selecciona la clase de falta.',
+                    'descripcion_falta.required' => 'Ingresa la descripción de la falta.',
+                ]
+            );
+
+            if ($validator->fails()) {
+                return redirect()
+                    ->route('faltas_disciplinarias.index', ['editar' => $proceso->id])
+                    ->withErrors($validator, 'edit')
+                    ->withInput()
+                    ->with('edit_falta_id', $proceso->id);
+            }
+
+            $data = $validator->validated();
+            unset($data['pdf_evidencia']);
+
+            $data['codigo'] = trim((string) ($data['codigo'] ?? '')) ?: ($proceso->codigo ?: '0');
+            $data['cantidad'] = (int) ($data['cantidad'] ?? 0);
+
+            if ($request->hasFile('pdf_evidencia')) {
+                if (!file_exists(public_path('storage/pdfs_faltas'))) {
+                    mkdir(public_path('storage/pdfs_faltas'), 0755, true);
+                }
+                if ($proceso->pdf_evidencia && file_exists(public_path($proceso->pdf_evidencia))) {
+                    @unlink(public_path($proceso->pdf_evidencia));
+                }
+                $pdf = $request->file('pdf_evidencia');
+                $pdfName = time() . '_' . $pdf->getClientOriginalName();
+                $pdf->move(public_path('storage/pdfs_faltas'), $pdfName);
+                $data['pdf_evidencia'] = 'storage/pdfs_faltas/' . $pdfName;
+            }
+
+            $proceso->update($data);
+
+            MovimientoProceso::create([
+                'proceso_id' => $proceso->id,
+                'codigo_proceso' => $proceso->codigo ?? (string) $proceso->id,
+                'usuario_id' => Auth::id(),
+                'accion' => 'Edición',
+                'fecha_hora' => Carbon::now(),
+            ]);
+
+            return redirect()
+                ->route('faltas_disciplinarias.index')
+                ->with('success', 'Falta disciplinaria actualizada correctamente.');
+        }
+
         $data = $request->only([
             'comentarios_gestion_humana',
             'compromiso',
@@ -422,204 +502,230 @@ public function store(Request $request)
             'sancion',
             'terminacion_contrato',
             'pdf_evidencia',
-            'estado'
+            'estado',
         ]);
-
-        // Forzar el estado a 2
-        
-        // Manejar PDF si se sube
-        
 
         $proceso->update($data);
 
         MovimientoProceso::create([
             'proceso_id' => $proceso->id,
-            'codigo_proceso' => $proceso->codigo,
+            'codigo_proceso' => $proceso->codigo ?? (string) $proceso->id,
             'usuario_id' => Auth::id(),
             'accion' => 'Primera Decision',
-            'fecha_hora' => \Carbon\Carbon::now(),
+            'fecha_hora' => Carbon::now(),
         ]);
 
-        return redirect()->route('whatsapp.form')->with('success', 'Proceso actualizado correctamente.');
+        return redirect()->route('faltas_disciplinarias.index')->with('success', 'Proceso actualizado correctamente.');
     }
 
-        // app/Http/Controllers/FaltaDisciplinariaController.php
+    public function fase1(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'comentarios_gestion_humana' => 'required|string|max:1000',
+            'estado' => 'required|in:2,3,4',
+            'fecha_citacion' => 'required_if:estado,2|nullable|date',
+            'hora_citacion' => 'required_if:estado,2|nullable|date_format:H:i',
+        ]);
 
-       public function fase1(Request $request, $id)
-        {
-            // 1. Validar todos los campos del formulario
-            $validated = $request->validate([
-                'comentarios_gestion_humana' => 'required|string|max:1000',
-                'estado' => 'required',
-                // La fecha y hora de citación solo es requerida si el estado es '2'
-                'fecha_citacion' => 'required_if:estado,2|nullable|date',
-                'hora_citacion' => 'required_if:estado,2|nullable|date_format:H:i',            ]);
-
-            $falta = FaltaDisciplinaria::findOrFail($id);
-
-            // 2. Asignar los valores del request al objeto $falta
-            $falta->comentarios_gestion_humana = $validated['comentarios_gestion_humana'];
-            $falta->estado = $validated['estado'];
-
-            // 3. Asignar la fecha de citación solo si se seleccionó la opción correspondiente
-            if ($validated['estado'] == '2' && isset($validated['fecha_citacion'])) {
-                $falta->fecha_citacion = $validated['fecha_citacion'];
-                $falta->hora_citacion = $validated['hora_citacion'];
+        if ($validator->fails()) {
+            if ($request->boolean('from_modal')) {
+                return redirect()
+                    ->route('faltas_disciplinarias.index', ['gestionar' => $id])
+                    ->withErrors($validator, 'manage')
+                    ->withInput()
+                    ->with('manage_falta_id', (int) $id);
             }
 
-            // Guardar los cambios en la base de datos
-            $falta->save();
-
-            // Crear el movimiento del proceso
-            $proceso = FaltaDisciplinaria::findOrFail($id);
-            MovimientoProceso::create([
-                'proceso_id' => $proceso->id,
-                'codigo_proceso' => $proceso->codigo,
-                'usuario_id' => Auth::id(),
-                'accion' => 'Primera Decision',
-                'fecha_hora' => \Carbon\Carbon::now(),
-            ]);
-
-            // ✅ CORRECCIÓN: Redirigir a una nueva ruta en lugar de retornar la vista directamente
-            return redirect()->route('faltas_disciplinarias.aviso', ['id' => $falta->id])->with('success', 'El proceso se ha gestionado con éxito. Ahora puedes enviar el aviso.');
+            return back()->withErrors($validator)->withInput();
         }
+
+        $validated = $validator->validated();
+        $falta = FaltaDisciplinaria::findOrFail($id);
+
+        $falta->comentarios_gestion_humana = $validated['comentarios_gestion_humana'];
+        $falta->estado = $validated['estado'];
+
+        if ($validated['estado'] == '2' && isset($validated['fecha_citacion'])) {
+            $falta->fecha_citacion = $validated['fecha_citacion'];
+            $falta->hora_citacion = $validated['hora_citacion'];
+        }
+
+        $falta->save();
+
+        MovimientoProceso::create([
+            'proceso_id' => $falta->id,
+            'codigo_proceso' => $falta->codigo ?? (string) $falta->id,
+            'usuario_id' => Auth::id(),
+            'accion' => 'Primera Decision',
+            'fecha_hora' => Carbon::now(),
+        ]);
+
+        if ($request->boolean('from_modal')) {
+            return redirect()
+                ->route('faltas_disciplinarias.index')
+                ->with('success', 'Etapa inicial gestionada correctamente.')
+                ->with('aviso_falta_id', $falta->id);
+        }
+
+        return redirect()->route('faltas_disciplinarias.aviso', ['id' => $falta->id])->with('success', 'El proceso se ha gestionado con éxito. Ahora puedes enviar el aviso.');
+    }
 
     public function Updatefase2(Request $request, $id)
     {
         $proceso = FaltaDisciplinaria::findOrFail($id);
 
-        $request->validate([
+        $validator = Validator::make($request->all(), [
+            'comentarios_gestion_humana' => 'nullable|string|max:3000',
             'comentarios_descargos' => 'required|string|max:3000',
-            'pdf_descargo' => 'nullable|file|mimes:pdf|max:20480' // max 20MB
+            'pdf_descargo' => 'nullable|file|mimes:pdf|max:20480',
         ]);
 
-        // Actualizar los datos
+        if ($validator->fails()) {
+            if ($request->boolean('from_modal')) {
+                return redirect()
+                    ->route('faltas_disciplinarias.index', ['gestionar' => $id])
+                    ->withErrors($validator, 'manage')
+                    ->withInput()
+                    ->with('manage_falta_id', (int) $id);
+            }
+
+            return back()->withErrors($validator)->withInput();
+        }
+
+        if ($request->filled('comentarios_gestion_humana')) {
+            $proceso->comentarios_gestion_humana = $request->comentarios_gestion_humana;
+        }
         $proceso->comentarios_descargos = $request->comentarios_descargos;
         $proceso->estado = 3;
 
-        // Subir el archivo PDF si se adjunta
         if ($request->hasFile('pdf_descargo')) {
+            if (!file_exists(public_path('storage/pdfs_faltas'))) {
+                mkdir(public_path('storage/pdfs_faltas'), 0755, true);
+            }
             $pdf = $request->file('pdf_descargo');
             $pdfName = time() . '_' . $pdf->getClientOriginalName();
             $pdf->move(public_path('storage/pdfs_faltas'), $pdfName);
-            $proceso->pdf_descargo = 'storage/pdfs_faltas/' . $pdfName; // Ruta pública
+            $proceso->pdf_descargo = 'storage/pdfs_faltas/' . $pdfName;
         }
 
         $proceso->save();
 
-        // Guardar movimiento
         MovimientoProceso::create([
             'proceso_id' => $proceso->id,
-            'codigo_proceso' => $proceso->codigo,
+            'codigo_proceso' => $proceso->codigo ?? (string) $proceso->id,
             'usuario_id' => Auth::id(),
             'accion' => 'Descargos Presentados (Fase 2)',
             'fecha_hora' => now(),
         ]);
 
+        if ($request->boolean('from_modal')) {
+            return redirect()
+                ->route('faltas_disciplinarias.index')
+                ->with('success', 'Descargos registrados correctamente. El proceso pasó a Por tomar decisión.');
+        }
+
         return redirect()->route('faltas_disciplinarias.formulario_descargos', [
-        'id' => $proceso->id,
-        'numero_documento_trabajador' => $proceso->numero_documento_trabajador,
-        'nombre_trabajador' => $proceso->nombre_trabajador,
-        'fecha_actual' => now()->format('d-m-Y'),
-        'hora_actual' => now()->format('h:i A')
-    ]);
+            'id' => $proceso->id,
+            'numero_documento_trabajador' => $proceso->numero_documento_trabajador,
+            'nombre_trabajador' => $proceso->nombre_trabajador,
+            'fecha_actual' => now()->format('d-m-Y'),
+            'hora_actual' => now()->format('h:i A'),
+        ]);
     }
-
-
-    
 
     public function updateFin(Request $request)
     {
-            $id = $request->faltas_disciplinaria; // O $request->input('id')
-
+        $id = $request->faltas_disciplinaria;
         $proceso = FaltaDisciplinaria::findOrFail($id);
 
-        // Solo los campos que esperas actualizar
-        
-        $data = $request->only([
-            'comentarios_gestion_humana',
-            'compromiso',
-            'descargo',
-            'llamado_atencion',
-            'sancion',
-            'terminacion_contrato',
-            'pdf_evidencia'
-        ]);
-         $proceso->estado = 4;
-
-        // Forzar el estado a 2
-        
-        // Manejar PDF si se sube
-        
+        $data = [
+            'comentarios_gestion_humana' => $request->input('comentarios_gestion_humana', $proceso->comentarios_gestion_humana),
+            'compromiso' => $request->boolean('compromiso') ? 1 : 0,
+            'descargo' => $request->boolean('descargo') ? 1 : $proceso->descargo,
+            'llamado_atencion' => $request->boolean('llamado_atencion') ? 1 : 0,
+            'sancion' => $request->boolean('sancion') ? 1 : 0,
+            'suspencion' => $request->boolean('cerrar_sin_sancion') ? 5 : ($request->input('suspencion') == 5 ? 5 : ($request->boolean('suspencion') ? 1 : 0)),
+            'terminacion_contrato' => $request->boolean('terminacion_contrato') ? 1 : 0,
+            'estado' => 4,
+        ];
 
         $proceso->update($data);
 
         MovimientoProceso::create([
             'proceso_id' => $proceso->id,
-            'codigo_proceso' => $proceso->codigo,
+            'codigo_proceso' => $proceso->codigo ?? (string) $proceso->id,
             'usuario_id' => Auth::id(),
             'accion' => 'Primera Decision',
-            'fecha_hora' => \Carbon\Carbon::now(),
+            'fecha_hora' => Carbon::now(),
         ]);
-         return redirect()->route('faltas_disciplinarias.aviso', ['id' => $id])->with('success', 'El proceso se ha gestionado con éxito. Ahora puedes enviar el aviso.');
+
+        if ($request->boolean('from_modal')) {
+            return redirect()
+                ->route('faltas_disciplinarias.index')
+                ->with('success', 'Decisión disciplinaria registrada correctamente.')
+                ->with('aviso_falta_id', $proceso->id);
+        }
+
+        return redirect()->route('faltas_disciplinarias.aviso', ['id' => $id])->with('success', 'El proceso se ha gestionado con éxito. Ahora puedes enviar el aviso.');
     }
 
-
-
-
     public function apelar(Request $request)
-        {
-            $id = $request->faltas_disciplinaria; // O $request->input('id')
+    {
+        $id = $request->faltas_disciplinaria;
+        $proceso = FaltaDisciplinaria::findOrFail($id);
 
-            $proceso = FaltaDisciplinaria::findOrFail($id);
+        $proceso->update([
+            'apelo' => $request->input('apelo', 0),
+            'comentario_apelacion' => $request->input('comentario_apelacion'),
+            'estado' => 5,
+        ]);
 
-            // Solo los campos que esperas actualizar
-            
-            $data = $request->only([
-                'apelo',
-                'comentario_apelacion',
-                
-            ]);
-            $proceso->estado = 5;
+        MovimientoProceso::create([
+            'proceso_id' => $proceso->id,
+            'codigo_proceso' => $proceso->codigo ?? (string) $proceso->id,
+            'usuario_id' => Auth::id(),
+            'accion' => 'movimiento apelacion',
+            'fecha_hora' => Carbon::now(),
+        ]);
 
-            $proceso->update($data);
-
-            MovimientoProceso::create([
-                'proceso_id' => $proceso->id,
-                'codigo_proceso' => $proceso->codigo,
-                'usuario_id' => Auth::id(),
-                'accion' => 'movimiento apelacion',
-                'fecha_hora' => \Carbon\Carbon::now(),
-            ]);
-            return redirect()->route('faltas_disciplinarias.aviso', ['id' => $id])->with('success', 'El proceso se ha gestionado con éxito. Ahora puedes enviar el aviso.');
+        if ($request->boolean('from_modal')) {
+            return redirect()
+                ->route('faltas_disciplinarias.index')
+                ->with('success', 'Apelación registrada correctamente.')
+                ->with('aviso_falta_id', $proceso->id);
         }
-        
-        public function respuestaapelar(Request $request)
-        {
-            $id = $request->faltas_disciplinaria; // O $request->input('id')
 
-            $proceso = FaltaDisciplinaria::findOrFail($id);
+        return redirect()->route('faltas_disciplinarias.aviso', ['id' => $id])->with('success', 'El proceso se ha gestionado con éxito. Ahora puedes enviar el aviso.');
+    }
 
-            // Solo los campos que esperas actualizar
-            
-            $data = $request->only([
-                'respondio_apelacion',
-                'respuesta_apelacion',
-                
-            ]);
-            $proceso->estado = 6;
+    public function respuestaapelar(Request $request)
+    {
+        $id = $request->faltas_disciplinaria;
+        $proceso = FaltaDisciplinaria::findOrFail($id);
 
-            $proceso->update($data);
+        $proceso->update([
+            'respondio_apelacion' => $request->input('respondio_apelacion', 0),
+            'respuesta_apelacion' => $request->input('respuesta_apelacion'),
+            'estado' => 6,
+        ]);
 
-            MovimientoProceso::create([
-                'proceso_id' => $proceso->id,
-                'codigo_proceso' => $proceso->codigo,
-                'usuario_id' => Auth::id(),
-                'accion' => 'movimiento apelacion',
-                'fecha_hora' => \Carbon\Carbon::now(),
-            ]);
-            return redirect()->route('faltas_disciplinarias.aviso', ['id' => $id])->with('success', 'El proceso se ha gestionado con éxito. Ahora puedes enviar el aviso.');
+        MovimientoProceso::create([
+            'proceso_id' => $proceso->id,
+            'codigo_proceso' => $proceso->codigo ?? (string) $proceso->id,
+            'usuario_id' => Auth::id(),
+            'accion' => 'movimiento apelacion',
+            'fecha_hora' => Carbon::now(),
+        ]);
+
+        if ($request->boolean('from_modal')) {
+            return redirect()
+                ->route('faltas_disciplinarias.index')
+                ->with('success', 'Respuesta a apelación registrada. El proceso pasó a Decisión final.')
+                ->with('aviso_falta_id', $proceso->id);
         }
+
+        return redirect()->route('faltas_disciplinarias.aviso', ['id' => $id])->with('success', 'El proceso se ha gestionado con éxito. Ahora puedes enviar el aviso.');
+    }
 
 
     public function destroy($id)
@@ -1052,26 +1158,88 @@ public function mostrarFormularioDescargos($id)
 
    public function reporte(Request $request)
 {
-    $query = \App\Models\FaltaDisciplinaria::query();
+    $search = trim((string) $request->input('search', ''));
+    $estado = trim((string) $request->input('estado', ''));
+    $anio = trim((string) $request->input('anio', ''));
+    $fechaInicio = trim((string) $request->input('fecha_inicio', ''));
+    $fechaFin = trim((string) $request->input('fecha_fin', ''));
 
-    // Filtro por fecha usando 'fecha_reporte' que existe en tu modelo
-    if($request->fecha_inicio && $request->fecha_fin){
-        $query->whereBetween(
-            'fecha_falta', 
-            [$request->fecha_inicio, $request->fecha_fin]
-        );
-    }
+    $estados = [
+        1 => 'Por gestionar',
+        2 => 'En descargos',
+        3 => 'Por tomar decisión',
+        4 => 'Primera decisión',
+        5 => 'En apelación',
+        6 => 'Decisión final',
+        0 => 'Desactivada',
+    ];
 
-    if($request->estado){
-        $query->where('estado', $request->estado);
-    }
+    $baseQuery = FaltaDisciplinaria::query()
+        ->when($estado !== '' && is_numeric($estado), function ($query) use ($estado) {
+            $query->where('estado', (int) $estado);
+        }, function ($query) {
+            $query->where('estado', '!=', 0);
+        })
+        ->when($search !== '', function ($query) use ($search) {
+            $query->where(function ($subquery) use ($search) {
+                $subquery->where('nombre_trabajador', 'LIKE', "%{$search}%")
+                    ->orWhere('numero_documento_trabajador', 'LIKE', "%{$search}%")
+                    ->orWhere('codigo', 'LIKE', "%{$search}%")
+                    ->orWhere('clase_falta', 'LIKE', "%{$search}%")
+                    ->orWhere('tipo_falta', 'LIKE', "%{$search}%");
+            });
+        })
+        ->when($anio !== '' && ctype_digit($anio), function ($query) use ($anio) {
+            $query->whereYear('fecha_falta', (int) $anio);
+        })
+        ->when($fechaInicio !== '', function ($query) use ($fechaInicio) {
+            $query->whereDate('fecha_falta', '>=', $fechaInicio);
+        })
+        ->when($fechaFin !== '', function ($query) use ($fechaFin) {
+            $query->whereDate('fecha_falta', '<=', $fechaFin);
+        });
 
-    // Ordenamos por la fecha de reporte más reciente
-    $registros = $query->orderByDesc('fecha_falta')->paginate(10);
+    $registros = (clone $baseQuery)
+        ->orderByDesc('fecha_falta')
+        ->orderByDesc('id')
+        ->paginate(10);
+
+    $totalFaltas = FaltaDisciplinaria::query()->where('estado', '!=', 0)->count();
+    $faltasEnProceso = FaltaDisciplinaria::query()->whereIn('estado', [1, 2, 3, 4, 5])->count();
+    $faltasFinalizadas = FaltaDisciplinaria::query()->where('estado', 6)->count();
+
+    $anios = FaltaDisciplinaria::query()
+        ->whereNotNull('fecha_falta')
+        ->selectRaw('YEAR(fecha_falta) as anio')
+        ->distinct()
+        ->orderByDesc('anio')
+        ->pluck('anio');
+
+    $currentPage = $registros->currentPage();
+    $lastPage = max($registros->lastPage(), 1);
+    $pageStart = max(1, $currentPage - 2);
+    $pageEnd = min($lastPage, $pageStart + 4);
+    $pageStart = max(1, $pageEnd - 4);
 
     return view(
-        'faltas_disciplinarias.reporte', // Cambiado de revision_desempeno a tu carpeta actual
-        compact('registros')
+        'faltas_disciplinarias.reporte',
+        compact(
+            'registros',
+            'search',
+            'estado',
+            'anio',
+            'fechaInicio',
+            'fechaFin',
+            'estados',
+            'anios',
+            'totalFaltas',
+            'faltasEnProceso',
+            'faltasFinalizadas',
+            'currentPage',
+            'lastPage',
+            'pageStart',
+            'pageEnd'
+        )
     );
 }
 

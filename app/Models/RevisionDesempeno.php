@@ -9,6 +9,20 @@ class RevisionDesempeno extends Model
 {
     use HasFactory;
 
+    public const ESTADO_GH = 'gh';
+    public const ESTADO_JEFE = 'jefe';
+    public const ESTADO_SST = 'sst';
+    public const ESTADO_GERENCIA = 'gerencia';
+    public const ESTADO_TERMINADO = 'terminado';
+
+    public const ESTADOS = [
+        self::ESTADO_GH,
+        self::ESTADO_JEFE,
+        self::ESTADO_SST,
+        self::ESTADO_GERENCIA,
+        self::ESTADO_TERMINADO,
+    ];
+
     protected $fillable = [
         'fecha_solicitud',
         'cedula',
@@ -60,8 +74,7 @@ class RevisionDesempeno extends Model
         'revisado_por',
         'aprobado_por',
         'fecha_aprobacion',
-        'estado',
-        'reviso_director_agronomico'
+        'estado'
     ];
 
    public function elaborado()
@@ -79,5 +92,124 @@ class RevisionDesempeno extends Model
         return $this->belongsTo(Empleado::class, 'aprobado_por');
     }
 
-    
+    /**
+     * Convierte los estados históricos al flujo canónico:
+     * gh -> jefe -> sst -> gerencia -> terminado.
+     */
+    public static function normalizarEstado(?string $estado): string
+    {
+        return match (mb_strtolower(trim((string) $estado))) {
+            self::ESTADO_JEFE, 'diligenciado_gh' => self::ESTADO_JEFE,
+            self::ESTADO_SST => self::ESTADO_SST,
+            self::ESTADO_GERENCIA, 'diligenciado_sst' => self::ESTADO_GERENCIA,
+            self::ESTADO_TERMINADO => self::ESTADO_TERMINADO,
+            default => self::ESTADO_GH,
+        };
+    }
+
+    /**
+     * Unifica el resultado final de Gerencia en los valores canónicos
+     * "si" / "no", conservando compatibilidad con "Si", "No" y el 3 histórico.
+     */
+    public static function normalizarGerenciaCumple($valor): ?string
+    {
+        if ($valor === null) {
+            return null;
+        }
+
+        if (is_bool($valor)) {
+            return $valor ? 'si' : null;
+        }
+
+        return match (mb_strtolower(trim((string) $valor))) {
+            'si', 'sí' => 'si',
+            'no' => 'no',
+            default => null,
+        };
+    }
+
+    public function gerenciaCumpleNormalizado(): ?string
+    {
+        return self::normalizarGerenciaCumple($this->gerencia_cumple);
+    }
+
+    public function gerenciaCumpleEtiqueta(): string
+    {
+        return match ($this->gerenciaCumpleNormalizado()) {
+            'si' => 'Sí cumple',
+            'no' => 'No cumple',
+            default => 'Pendiente',
+        };
+    }
+
+    /**
+     * Etapa en la que se encuentra realmente la revisión.
+     * Se apoya en el estado y, como respaldo, en las firmas/fechas existentes.
+     */
+    public function etapaActual(): string
+    {
+        $estado = self::normalizarEstado($this->estado);
+
+        if ($estado === self::ESTADO_TERMINADO || $this->gerenciaCumpleNormalizado() !== null) {
+            return self::ESTADO_TERMINADO;
+        }
+
+        if ($estado === self::ESTADO_GERENCIA || $this->fecha_gerencia) {
+            return self::ESTADO_GERENCIA;
+        }
+
+        if ($estado === self::ESTADO_SST) {
+            return $this->sst_firma ? self::ESTADO_GERENCIA : self::ESTADO_SST;
+        }
+
+        if ($estado === self::ESTADO_JEFE) {
+            // Los registros históricos que quedaron en "jefe" después de firmar
+            // se consideran en SST cuando ya tienen responsable asignado.
+            if ($this->jefe_firma && $this->asignado_sst) {
+                return self::ESTADO_SST;
+            }
+
+            return self::ESTADO_JEFE;
+        }
+
+        if (empty($this->gh_firma)) {
+            return self::ESTADO_GH;
+        }
+
+        if (empty($this->jefe_firma)) {
+            return self::ESTADO_JEFE;
+        }
+
+        if (empty($this->sst_firma)) {
+            return $this->asignado_sst ? self::ESTADO_SST : self::ESTADO_JEFE;
+        }
+
+        return self::ESTADO_GERENCIA;
+    }
+
+    /**
+     * Usuario responsable de la etapa actual (para recordatorios y bandeja).
+     */
+    public function responsableActual(): ?int
+    {
+        return match ($this->etapaActual()) {
+            self::ESTADO_GH => $this->asignado_gh ? (int) $this->asignado_gh : null,
+            self::ESTADO_JEFE => $this->jefe ? (int) $this->jefe : null,
+            self::ESTADO_SST => $this->asignado_sst ? (int) $this->asignado_sst : null,
+            self::ESTADO_GERENCIA => $this->asignado_gerencia ? (int) $this->asignado_gerencia : null,
+            default => null,
+        };
+    }
+
+    public function etapaEtiqueta(): string
+    {
+        return match ($this->etapaActual()) {
+            self::ESTADO_GH => 'Gestión Humana',
+            self::ESTADO_JEFE => 'Jefatura',
+            self::ESTADO_SST => 'Seguridad y Salud en el Trabajo',
+            self::ESTADO_GERENCIA => 'Gerencia',
+            self::ESTADO_TERMINADO => 'Terminada',
+            default => 'Sin estado',
+        };
+    }
 }

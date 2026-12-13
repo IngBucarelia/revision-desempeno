@@ -80,63 +80,19 @@
             <span class="sidebar-section-label">Operación y Desempeño</span>
 
             <div class="sidebar-group">
-                <button
-                    type="button"
-                    class="sidebar-group-trigger"
+                <a
+                    href="{{ route('revision_desempeno.index') }}"
+                    class="sidebar-link"
                     title="Revisión de Desempeño"
-                    aria-expanded="{{ $openRevision ? 'true' : 'false' }}"
-                    aria-controls="nav-group-revision"
+                    @if ($openRevision) aria-current="page" @endif
                 >
-                    <span class="sidebar-trigger-main">
-                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <rect x="8" y="2" width="8" height="4" rx="1" />
-                            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                            <path d="m9 14 2 2 4-4" />
-                        </svg>
-                        <span class="sidebar-item-label">Revisión Desempeño</span>
-                    </span>
-                    <svg class="sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="8" y="2" width="8" height="4" rx="1" />
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                        <path d="m9 14 2 2 4-4" />
                     </svg>
-                </button>
-
-                <ul id="nav-group-revision" class="sidebar-submenu" @if (! $openRevision) hidden @endif>
-                    @if (in_array($roleId, [1, 2, 12], true))
-                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.index') }}" @if (request()->routeIs('revision_desempeno.index')) aria-current="page" @endif>Ver Lista</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.create') }}" @if (request()->routeIs('revision_desempeno.create')) aria-current="page" @endif>Crear Nuevo</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.gh') }}" @if (request()->routeIs('revision_desempeno.lista.gh')) aria-current="page" @endif>Pendientes GH</a></li>
-                    @endif
-
-                    @if (in_array($roleId, [1, 3, 11, 12, 13], true))
-                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.sst') }}" @if (request()->routeIs('revision_desempeno.lista.sst')) aria-current="page" @endif>Pendientes SST</a></li>
-                    @endif
-
-                    @if (in_array($roleId, [1, 2, 4, 10, 12, 13], true))
-                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.jefe') }}" @if (request()->routeIs('revision_desempeno.lista.jefe')) aria-current="page" @endif>Pendientes Jefe</a></li>
-                    @endif
-
-                    @if (in_array($roleId, [1, 5, 12], true))
-                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.gerencia') }}" @if (request()->routeIs('revision_desempeno.lista.gerencia')) aria-current="page" @endif>Revisa Gerencia</a></li>
-                    @endif
-
-                    @if (in_array($roleId, [1, 2, 12], true))
-                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.terminados') }}" @if (request()->routeIs('revision_desempeno.lista.terminados')) aria-current="page" @endif>Sí Cumple</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.lista.terminadosNo') }}" @if (request()->routeIs('revision_desempeno.lista.terminadosNo')) aria-current="page" @endif>No Cumple</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.movimiento_revision') }}" @if (request()->routeIs('revision_desempeno.movimiento_revision')) aria-current="page" @endif>Movimientos</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('revision_desempeno.reporte') }}" @if (request()->routeIs('revision_desempeno.reporte')) aria-current="page" @endif>Búsqueda por Filtros</a></li>
-                    @endif
-
-                    @if (in_array($roleId, [1, 2], true))
-                        <li>
-                            <form action="{{ route('revision.enviar.recordatorios') }}" method="POST" class="sidebar-reminder-form">
-                                @csrf
-                                <button type="submit" class="sidebar-reminder-btn">
-                                    <span>📧 Enviar recordatorio</span>
-                                </button>
-                            </form>
-                        </li>
-                    @endif
-                </ul>
+                    <span class="sidebar-item-label">Revisión Desempeño</span>
+                </a>
             </div>
         @endif
 
@@ -146,42 +102,19 @@
 
         @if ($canFaltas)
             <div class="sidebar-group">
-                <button
-                    type="button"
-                    class="sidebar-group-trigger"
+                <a
+                    href="{{ route('faltas_disciplinarias.index') }}"
+                    class="sidebar-link"
                     title="Faltas Disciplinarias"
-                    aria-expanded="{{ $openFaltas ? 'true' : 'false' }}"
-                    aria-controls="nav-group-faltas"
+                    @if ($openFaltas) aria-current="page" @endif
                 >
-                    <span class="sidebar-trigger-main">
-                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                            <line x1="12" y1="9" x2="12" y2="13" />
-                            <line x1="12" y1="17" x2="12.01" y2="17" />
-                        </svg>
-                        <span class="sidebar-item-label">Faltas Disciplinarias</span>
-                    </span>
-                    <svg class="sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                        <line x1="12" y1="9" x2="12" y2="13" />
+                        <line x1="12" y1="17" x2="12.01" y2="17" />
                     </svg>
-                </button>
-
-                <ul id="nav-group-faltas" class="sidebar-submenu" @if (! $openFaltas) hidden @endif>
-                    <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.create') }}" @if (request()->routeIs('faltas_disciplinarias.create')) aria-current="page" @endif>Crear Nuevo</a></li>
-
-                    @if (in_array($roleId, [1, 2], true))
-                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.index') }}" @if (request()->routeIs('faltas_disciplinarias.index')) aria-current="page" @endif>Por Gestionar</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.enDescargos') }}" @if (request()->routeIs('faltas_disciplinarias.enDescargos')) aria-current="page" @endif>En Descargos</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.pordesicion') }}" @if (request()->routeIs('faltas_disciplinarias.pordesicion')) aria-current="page" @endif>Por Tomar Decisión</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.primeraDesicion') }}" @if (request()->routeIs('faltas_disciplinarias.primeraDesicion')) aria-current="page" @endif>Primera Decisión</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.apelacion') }}" @if (request()->routeIs('faltas_disciplinarias.apelacion')) aria-current="page" @endif>En Apelación</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.gestionados') }}" @if (request()->routeIs('faltas_disciplinarias.gestionados')) aria-current="page" @endif>Decisión Final</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.buscar') }}" @if (request()->routeIs('faltas_disciplinarias.buscar')) aria-current="page" @endif>Buscar</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('faltas.reporte') }}" @if (request()->routeIs('faltas.reporte')) aria-current="page" @endif>Búsqueda por Filtros</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('faltas_disciplinarias.movimiento_faltas') }}" @if (request()->routeIs('faltas_disciplinarias.movimiento_faltas')) aria-current="page" @endif>Historial</a></li>
-                        <li><a class="sidebar-sublink" href="{{ route('procesos.importar.form') }}" @if (request()->routeIs('procesos.importar.form')) aria-current="page" @endif>Importar CSV</a></li>
-                    @endif
-                </ul>
+                    <span class="sidebar-item-label">Faltas Disciplinarias</span>
+                </a>
             </div>
         @endif
 

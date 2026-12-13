@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ClaseFalta;
 use App\Models\Empleado;
+use App\Models\FaltaDisciplinaria;
 use App\Models\LlamadoAtencion;
 use App\Models\MovimientoLlamado;
 use App\Models\User;
@@ -51,6 +52,22 @@ class LlamadoAtencionController extends Controller
             ->appends(['tab' => 'llamados']);
 
         $llamados->withPath(route('llamados_atencion.index'));
+
+        $documentosPagina = $llamados->pluck('documento')
+            ->map(fn ($documento) => trim((string) $documento))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $faltasPorTrabajador = empty($documentosPagina)
+            ? collect()
+            : FaltaDisciplinaria::query()
+                ->whereIn('numero_documento_trabajador', $documentosPagina)
+                ->where('estado', '!=', 0)
+                ->selectRaw('numero_documento_trabajador, COUNT(*) as total_faltas')
+                ->groupBy('numero_documento_trabajador')
+                ->pluck('total_faltas', 'numero_documento_trabajador');
 
         $movSearch = trim((string) $request->input('mov_search', ''));
         $movAccion = trim((string) $request->input('mov_accion', ''));
@@ -119,6 +136,7 @@ class LlamadoAtencionController extends Controller
 
         return view('llamados_atencion.index', compact(
             'llamados',
+            'faltasPorTrabajador',
             'movimientos',
             'clasesFalta',
             'jefes',

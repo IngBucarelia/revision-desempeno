@@ -304,7 +304,7 @@
                                     <div tabindex="0" role="region" aria-labelledby="llamado-table-caption" class="module-table-wrapper">
                                         <table
                                             class="module-table module-table--compact"
-                                            style="--col-label-2: 'Clase Falta'; --col-label-3: 'Fecha Notif.'; --col-label-4: 'Estado'; --col-label-5: 'Acciones';"
+                                            style="--col-label-2: 'Clase Falta'; --col-label-3: 'Faltas'; --col-label-4: 'Fecha Notif.'; --col-label-5: 'Estado'; --col-label-6: 'Acciones';"
                                         >
                                             <caption id="llamado-table-caption" class="visually-hidden">
                                                 Listado de llamados de atención
@@ -313,6 +313,7 @@
                                                 <tr>
                                                     <th scope="col">Empleado</th>
                                                     <th scope="col">Clase Falta</th>
+                                                    <th scope="col">Faltas</th>
                                                     <th scope="col">Fecha Notif.</th>
                                                     <th scope="col">Estado</th>
                                                     <th scope="col">Acciones</th>
@@ -330,6 +331,9 @@
                                                         $estadoValor = (int) $llamado->estado;
                                                         $estadoEtiqueta = $estadoLabels[$estadoValor] ?? 'Desconocido';
                                                         $estadoClass = $estadoBadgeClass[$estadoValor] ?? 'table-pill--slate';
+
+                                                        $docLlamado = trim((string) $llamado->documento);
+                                                        $totalFaltas = (int) ($faltasPorTrabajador[$docLlamado] ?? 0);
 
                                                         $payload = [
                                                             'id' => $llamado->id,
@@ -369,6 +373,15 @@
 
                                                         <td>
                                                             <span class="module-cell-ellipsis">{{ $llamado->clase_falta }}</span>
+                                                        </td>
+                                                        <td>
+                                                            @if ($totalFaltas > 0)
+                                                                <span class="table-pill table-pill--sky" title="{{ $totalFaltas }} falta(s) disciplinaria(s) registrada(s)">
+                                                                    {{ $totalFaltas }} {{ $totalFaltas === 1 ? 'falta' : 'faltas' }}
+                                                                </span>
+                                                            @else
+                                                                <span class="table-pill table-pill--slate" style="opacity: 0.72;">0 faltas</span>
+                                                            @endif
                                                         </td>
                                                         <td class="table-mono">{{ $formatDate($llamado->fecha_notificacion) }}</td>
                                                         <td>

@@ -11,7 +11,6 @@ use Illuminate\Http\Request;
 use App\Models\Empleado;
 use App\Models\MovimientoLlamado;
 use App\Models\MovimientoRevision;
-use App\Models\Suspension;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -26,38 +25,572 @@ class RevisionDesempenoController extends Controller
 {
     
     
-   public function index(Request $request)
-{
-    $query = $request->input('search');
-    $estado = $request->input('estado'); // 👈 nuevo
+    public function index(Request $request)
+    {
+        $user = Auth::user();
+        $roleId = (int) ($user->role_id ?? 0);
+        $userId = (int) ($user->id ?? 0);
 
-    $registros = \App\Models\RevisionDesempeno::with('elaborado')
-        ->where('status', '!=', 0)
-        
-        ->when($estado, function ($q) use ($estado) {
-            $q->where('estado', $estado); // 👈 filtra por estado
-        })
+        $allowedRoles = [1, 2, 3, 4, 5, 9, 10, 11, 12, 13];
+        abort_unless(in_array($roleId, $allowedRoles, true), 403);
 
-        ->when($query, function ($q) use ($query) {
-            $q->where(function ($sub) use ($query) {
-                $sub->where('cedula', 'LIKE', "%{$query}%")
-                    ->orWhere('nombre_trabajador', 'LIKE', "%{$query}%")
-                    ->orWhere('fecha_solicitud', 'LIKE', "%{$query}%")
-                    ->orWhere('estado', 'LIKE', "%{$query}%");
+        $activeTab = $request->input('tab') === 'movimientos' ? 'movimientos' : 'revisiones';
+
+        $canSeeAll = in_array($roleId, [1, 12], true);
+        $canSeeTerminadas = in_array($roleId, [1, 2, 9, 12], true);
+
+        $stageAccess = [
+            'gh' => in_array($roleId, [1, 2, 9, 12], true),
+            'sst' => in_array($roleId, [1, 3, 9, 11, 12, 13], true),
+            'jefe' => in_array($roleId, [1, 2, 4, 9, 10, 12, 13], true),
+            'gerencia' => in_array($roleId, [1, 5, 9, 12], true),
+            'terminado' => $canSeeTerminadas,
+        ];
+
+        $allowedStages = array_keys(array_filter($stageAccess));
+
+        $scope = RevisionDesempeno::query()->where('status', '!=', 0);
+
+        if (! $canSeeAll) {
+            $scope->where(function ($query) use ($roleId, $userId) {
+                if ($roleId === 2) {
+                    $query->where(function ($gh) use ($userId) {
+                        $gh->where('asignado_gh', $userId);
+                        $this->applyEtapaCondition($gh, RevisionDesempeno::ESTADO_GH);
+                    })->orWhere(function ($jefe) use ($userId) {
+                        $jefe->where('jefe', $userId)
+                            ->where('created_at', '>=', now()->subDays(365));
+                    })->orWhere(function ($terminadas) {
+                        $terminadas->where('estado', RevisionDesempeno::ESTADO_TERMINADO)
+                            ->orWhereIn('gerencia_cumple', ['Si', 'si', 'No', 'no']);
+                    });
+                } elseif (in_array($roleId, [3, 11, 13], true)) {
+                    $query->where(function ($sst) use ($userId) {
+                        $sst->where('asignado_sst', $userId);
+                        $this->applyEtapaCondition($sst, RevisionDesempeno::ESTADO_SST);
+                    });
+
+                    if ($roleId === 13) {
+                        $query->orWhere(function ($jefe) use ($userId) {
+                            $jefe->where('jefe', $userId)
+                                ->where('created_at', '>=', now()->subDays(365));
+                        });
+                    }
+                } elseif (in_array($roleId, [4, 10], true)) {
+                    $query->where('jefe', $userId)
+                        ->where('created_at', '>=', now()->subDays(365));
+                } elseif ($roleId === 5) {
+                    $this->applyEtapaCondition($query, RevisionDesempeno::ESTADO_GERENCIA);
+                }
             });
-        })
-        ->orderByDesc('fecha_solicitud')
-        ->paginate(7);
+        }
 
-    if ($request->ajax()) {
-        return view('revision_desempeno.index', compact('registros'))->render();
+        $search = trim((string) $request->input('search', ''));
+        $etapa = trim((string) $request->input('etapa', ''));
+        $cumple = trim((string) $request->input('cumple', ''));
+        $fechaInicio = trim((string) $request->input('fecha_inicio', ''));
+        $fechaFin = trim((string) $request->input('fecha_fin', ''));
+
+        if (! in_array($etapa, $allowedStages, true)) {
+            $etapa = '';
+        }
+
+        $vista = trim((string) $request->input('vista', 'pendientes'));
+        if (! in_array($vista, ['pendientes', 'terminadas', 'todas'], true)) {
+            $vista = 'pendientes';
+        }
+        if (! $canSeeTerminadas && $vista === 'terminadas') {
+            $vista = 'pendientes';
+        }
+        if (in_array($cumple, ['si', 'no'], true)) {
+            $vista = 'todas';
+        }
+
+        $counts = [];
+        foreach (['gh', 'sst', 'jefe', 'gerencia'] as $stage) {
+            if (empty($stageAccess[$stage])) {
+                continue;
+            }
+
+            $countQuery = clone $scope;
+            $this->applyEtapaCondition($countQuery, $stage);
+            $counts[$stage] = $countQuery->count();
+        }
+
+        if ($canSeeTerminadas) {
+            $countQuery = clone $scope;
+            $this->applyEtapaCondition($countQuery, 'terminado');
+            $counts['terminado'] = $countQuery->count();
+        }
+
+        $query = clone $scope;
+
+        if ($vista === 'pendientes') {
+            $query->where(function ($pendientes) {
+                $pendientes->where(function ($estado) {
+                    $estado->whereNull('estado')
+                        ->orWhere('estado', '!=', RevisionDesempeno::ESTADO_TERMINADO);
+                })->where(function ($cumpleQuery) {
+                    $cumpleQuery->whereNull('gerencia_cumple')
+                        ->orWhereNotIn('gerencia_cumple', ['Si', 'si', 'No', 'no']);
+                });
+            });
+        } elseif ($vista === 'terminadas') {
+            $this->applyEtapaCondition($query, RevisionDesempeno::ESTADO_TERMINADO);
+        }
+
+        if ($etapa !== '') {
+            $this->applyEtapaCondition($query, $etapa);
+        }
+
+        if ($cumple === 'si') {
+            $query->whereIn('gerencia_cumple', ['Si', 'si']);
+        } elseif ($cumple === 'no') {
+            $query->whereIn('gerencia_cumple', ['No', 'no']);
+        } elseif ($cumple === 'pendiente') {
+            $query->where(function ($pendiente) {
+                $pendiente->whereNull('gerencia_cumple')
+                    ->orWhereNotIn('gerencia_cumple', ['Si', 'si', 'No', 'no']);
+            });
+        }
+
+        if ($search !== '') {
+            $query->where(function ($subquery) use ($search) {
+                $subquery->where('id', 'LIKE', "%{$search}%")
+                    ->orWhere('cedula', 'LIKE', "%{$search}%")
+                    ->orWhere('nombre_trabajador', 'LIKE', "%{$search}%")
+                    ->orWhere('cargo', 'LIKE', "%{$search}%");
+            });
+        }
+
+        if ($fechaInicio !== '') {
+            $query->whereDate('fecha_solicitud', '>=', $fechaInicio);
+        }
+
+        if ($fechaFin !== '') {
+            $query->whereDate('fecha_solicitud', '<=', $fechaFin);
+        }
+
+        $revisiones = $query
+            ->orderByRaw("CASE WHEN estado = 'terminado' OR gerencia_cumple IN ('Si', 'si', 'No', 'no') THEN 1 ELSE 0 END")
+            ->orderByDesc('fecha_solicitud')
+            ->orderByDesc('id')
+            ->paginate(10)
+            ->withQueryString()
+            ->appends(['tab' => 'revisiones']);
+
+        $revisiones->withPath(route('revision_desempeno.index'));
+
+        $responsableIds = $revisiones->getCollection()
+            ->flatMap(fn ($revision) => [
+                $revision->asignado_gh,
+                $revision->jefe,
+                $revision->asignado_sst,
+                $revision->asignado_gerencia,
+            ])
+            ->filter()
+            ->unique()
+            ->values();
+
+        $responsables = $responsableIds->isEmpty()
+            ? collect()
+            : User::query()->whereIn('id', $responsableIds)->pluck('name', 'id');
+
+        $hayFiltros = $search !== ''
+            || $etapa !== ''
+            || $cumple !== ''
+            || $fechaInicio !== ''
+            || $fechaFin !== ''
+            || $vista !== 'pendientes';
+
+        $canCreate = in_array($roleId, [1, 2, 12], true);
+        $puedeAsignarSst = in_array($roleId, [1, 2, 4, 10, 12, 13], true);
+
+        $empleadosGestionHumana = $canCreate
+            ? User::query()->where('role_id', 2)->orderBy('name')->get()
+            : collect();
+
+        $jefesResponsables = $canCreate
+            ? User::query()->whereIn('role_id', [4, 5, 7, 10, 11, 13, 2, 1])->orderBy('name')->get()
+            : collect();
+
+        $empleadosSst = $puedeAsignarSst
+            ? User::query()->whereIn('role_id', [3, 11, 13])->orderBy('name')->get()
+            : collect();
+
+        $payloads = $revisiones->getCollection()->mapWithKeys(
+            fn ($revision) => [$revision->id => $this->revisionPayload($revision, $responsables)]
+        );
+
+        $autoOpenStage = (string) old('_modal_stage', '');
+        $autoOpenId = old('_revision_id');
+        $autoOpenRecord = null;
+        $autoOpenOld = null;
+
+        $puedeEditarAuto = match ($autoOpenStage) {
+            'gh' => in_array($roleId, [1, 2, 12], true),
+            'jefe' => in_array($roleId, [1, 2, 4, 10, 12, 13], true),
+            'sst' => in_array($roleId, [1, 3, 11, 12, 13], true),
+            'gerencia' => in_array($roleId, [1, 5, 12], true),
+            default => false,
+        };
+
+        if ($puedeEditarAuto && $autoOpenId) {
+            $revisionPendiente = RevisionDesempeno::find($autoOpenId);
+
+            if ($revisionPendiente && $revisionPendiente->etapaActual() === $autoOpenStage) {
+                $autoOpenRecord = array_merge(
+                    $this->revisionPayload($revisionPendiente, $responsables),
+                    ['can_edit' => true]
+                );
+                $autoOpenOld = old();
+            } else {
+                $autoOpenStage = '';
+            }
+        } else {
+            $autoOpenStage = '';
+        }
+
+        // Movimientos de revisión (pestaña propia dentro de la bandeja).
+        $canMovements = in_array($roleId, [1, 2, 12], true);
+        $movSearch = trim((string) $request->input('mov_search', ''));
+        $movAccion = trim((string) $request->input('mov_accion', ''));
+        $movAnio = trim((string) $request->input('mov_anio', ''));
+
+        if ($canMovements) {
+            $movimientos = MovimientoRevision::query()
+                ->with('usuario')
+                ->when($movSearch !== '', function ($query) use ($movSearch) {
+                    $query->where(function ($query) use ($movSearch) {
+                        $query->where('codigo_llamado', 'LIKE', "%{$movSearch}%")
+                            ->orWhere('accion', 'LIKE', "%{$movSearch}%")
+                            ->orWhereHas('usuario', function ($usuarioQuery) use ($movSearch) {
+                                $usuarioQuery->where('name', 'LIKE', "%{$movSearch}%");
+                            });
+                    });
+                })
+                ->when($movAccion !== '', function ($query) use ($movAccion) {
+                    $query->where('accion', $movAccion);
+                })
+                ->when($movAnio !== '' && ctype_digit($movAnio), function ($query) use ($movAnio) {
+                    $query->whereYear('fecha_hora', (int) $movAnio);
+                })
+                ->orderByDesc('fecha_hora')
+                ->orderByDesc('id')
+                ->paginate(12, ['*'], 'page_mov')
+                ->withQueryString()
+                ->appends(['tab' => 'movimientos']);
+
+            $movimientos->withPath(route('revision_desempeno.index'));
+
+            $movAcciones = MovimientoRevision::query()
+                ->select('accion')
+                ->distinct()
+                ->orderBy('accion')
+                ->pluck('accion');
+
+            $movAnios = MovimientoRevision::query()
+                ->whereNotNull('fecha_hora')
+                ->selectRaw('YEAR(fecha_hora) as anio')
+                ->distinct()
+                ->orderByDesc('anio')
+                ->pluck('anio');
+
+            $totalMovimientos = MovimientoRevision::query()->count();
+        } else {
+            $movimientos = new \Illuminate\Pagination\LengthAwarePaginator([], 0, 12, 1, [
+                'path' => route('revision_desempeno.index'),
+            ]);
+            $movAcciones = collect();
+            $movAnios = collect();
+            $totalMovimientos = 0;
+        }
+
+        return view('revision_desempeno.index', compact(
+            'revisiones',
+            'counts',
+            'responsables',
+            'payloads',
+            'stageAccess',
+            'allowedStages',
+            'canSeeAll',
+            'canSeeTerminadas',
+            'canCreate',
+            'canMovements',
+            'search',
+            'etapa',
+            'vista',
+            'cumple',
+            'fechaInicio',
+            'fechaFin',
+            'hayFiltros',
+            'empleadosGestionHumana',
+            'jefesResponsables',
+            'empleadosSst',
+            'autoOpenStage',
+            'autoOpenRecord',
+            'autoOpenOld',
+            'activeTab',
+            'movimientos',
+            'movAcciones',
+            'movAnios',
+            'movSearch',
+            'movAccion',
+            'movAnio',
+            'totalMovimientos'
+        ));
     }
 
-    return view('revision_desempeno.index', compact('registros'));
-}
+    /**
+     * Datos normalizados de una revisión para los modales de ver y editar.
+     */
+    private function revisionPayload(RevisionDesempeno $revision, $responsables = null): array
+    {
+        $formatearFecha = function ($valor, string $formato = 'Y-m-d') {
+            if (empty($valor)) {
+                return null;
+            }
+
+            try {
+                return Carbon::parse($valor)->format($formato);
+            } catch (\Throwable $e) {
+                return null;
+            }
+        };
+
+        $etapa = $revision->etapaActual();
+        $responsableId = match ($etapa) {
+            RevisionDesempeno::ESTADO_GH => $revision->asignado_gh,
+            RevisionDesempeno::ESTADO_JEFE => $revision->jefe,
+            RevisionDesempeno::ESTADO_SST => $revision->asignado_sst,
+            RevisionDesempeno::ESTADO_GERENCIA => $revision->asignado_gerencia,
+            default => null,
+        };
+
+        $responsable = $responsableId
+            ? ($responsables[$responsableId] ?? 'Usuario #' . $responsableId)
+            : 'Sin asignar';
+
+        $parts = preg_split('/\s+/', trim((string) $revision->nombre_trabajador)) ?: [];
+        $initials = collect($parts)
+            ->take(2)
+            ->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))
+            ->implode('') ?: 'R';
+
+        $cedula = (string) $revision->cedula;
+
+        $links = [
+            'faltas' => $revision->faltas_disciplinarias
+                ? route('faltas_disciplinarias.index', ['tab' => 'faltas', 'search' => $cedula])
+                : null,
+            'llamados' => $revision->llamados_atencion
+                ? route('llamados_atencion.index', ['search' => $cedula])
+                : null,
+            'sanciones' => $revision->sanciones
+                ? route('faltas_disciplinarias.index', ['tab' => 'faltas', 'search' => $cedula])
+                : null,
+            'inasistencias' => $revision->inasistencias
+                ? route('inasistencias.index', ['search' => $cedula])
+                : null,
+            'suspenciones' => $revision->suspenciones
+                ? route('suspensiones.index', ['search' => $cedula])
+                : null,
+            'print' => route('revision.imprimir', $revision->id),
+        ];
+
+        $etapaClass = match ($etapa) {
+            RevisionDesempeno::ESTADO_GH => 'table-pill--sky',
+            RevisionDesempeno::ESTADO_SST => 'table-pill--amber',
+            RevisionDesempeno::ESTADO_JEFE => 'table-pill--teal',
+            RevisionDesempeno::ESTADO_GERENCIA => 'table-pill--rose',
+            RevisionDesempeno::ESTADO_TERMINADO => 'table-pill--emerald',
+            default => 'table-pill--slate',
+        };
+
+        return [
+            'id' => $revision->id,
+            'initials' => $initials,
+            'cedula' => $revision->cedula,
+            'nombre_trabajador' => $revision->nombre_trabajador,
+            'cargo' => $revision->cargo,
+            'fecha_solicitud' => $formatearFecha($revision->fecha_solicitud),
+            'fecha_ingreso' => $formatearFecha($revision->fecha_ingreso),
+            'prorrogas' => $revision->prorrogas,
+            'fecha_vencimiento' => $formatearFecha($revision->fecha_vencimiento),
+            'etapa' => $etapa,
+            'etapa_label' => $revision->etapaEtiqueta(),
+            'etapa_class' => $etapaClass,
+            'responsable' => $responsable,
+            'asignado_gh' => $revision->asignado_gh,
+            'jefe' => $revision->jefe,
+            'asignado_sst' => $revision->asignado_sst,
+            'asignado_gerencia' => $revision->asignado_gerencia,
+            'faltas_disciplinarias' => $revision->faltas_disciplinarias,
+            'llamados_atencion' => $revision->llamados_atencion,
+            'sanciones' => $revision->sanciones,
+            'inasistencias' => $revision->inasistencias,
+            'suspenciones' => $revision->suspenciones,
+            'gh_cumple' => $revision->gh_cumple,
+            'observaciones_gh' => $revision->observaciones_gh,
+            'gh_diligenciado_por' => $revision->gh_diligenciado_por,
+            'gh_fecha' => $formatearFecha($revision->gh_fecha),
+            'gh_firma' => $revision->gh_firma,
+            'gh_firma_url' => $revision->gh_firma ? asset($revision->gh_firma) : null,
+            'jefe_inmediato' => $revision->jefe_inmediato,
+            'labor_actual' => $revision->labor_actual,
+            'labores_desempenadas' => $revision->labores_desempenadas,
+            'jefe_diligenciado_por' => $revision->jefe_diligenciado_por,
+            'jefe_fecha' => $formatearFecha($revision->jefe_fecha),
+            'jefe_firma' => $revision->jefe_firma,
+            'jefe_firma_url' => $revision->jefe_firma ? asset($revision->jefe_firma) : null,
+            'calidad_labor' => $revision->calidad_labor,
+            'cumplimiento' => $revision->cumplimiento,
+            'productividad' => $revision->productividad,
+            'relaciones' => $revision->relaciones,
+            'otras' => $revision->otras,
+            'jefe_cumple' => $revision->jefe_cumple,
+            'cumplimiento_sgsst' => $revision->cumplimiento_sgsst,
+            'habitos_comportamientos' => $revision->habitos_comportamientos,
+            'sst_diligenciado_por' => $revision->sst_diligenciado_por,
+            'sst_fecha' => $formatearFecha($revision->sst_fecha),
+            'sst_firma' => $revision->sst_firma,
+            'sst_firma_url' => $revision->sst_firma ? asset($revision->sst_firma) : null,
+            'sst_cumple' => $revision->sst_cumple,
+            'mensaje_gerencia' => $revision->mensaje_gerencia,
+            'fecha_gerencia' => $formatearFecha($revision->fecha_gerencia),
+            'gerencia_cumple' => $revision->gerencia_cumple,
+            'gerencia_cumple_normalizado' => $revision->gerenciaCumpleNormalizado(),
+            'gerencia_cumple_label' => $revision->gerenciaCumpleEtiqueta(),
+            'observaciones_gerencia' => $revision->observaciones_gerencia,
+            'autorizado_por' => $revision->autorizado_por,
+            'firma_autorizado' => $revision->firma_autorizado,
+            'firma_autorizado_url' => $revision->firma_autorizado ? asset($revision->firma_autorizado) : null,
+            'fecha_aprobacion' => $formatearFecha($revision->fecha_aprobacion),
+            'created_at' => $formatearFecha($revision->created_at, 'Y-m-d H:i:s'),
+            'updated_at' => $formatearFecha($revision->updated_at, 'Y-m-d H:i:s'),
+            'links' => $links,
+            'can_edit' => false,
+        ];
+    }
+
+    private function applyEtapaCondition($query, string $etapa): void
+    {
+        switch ($etapa) {
+            case RevisionDesempeno::ESTADO_GH:
+                $query->where(function ($estado) {
+                    $estado->whereIn('estado', [RevisionDesempeno::ESTADO_GH, ''])
+                        ->orWhereNull('estado');
+                })->whereNull('gh_firma');
+                break;
+
+            case RevisionDesempeno::ESTADO_JEFE:
+                $query->whereIn('estado', [RevisionDesempeno::ESTADO_JEFE, 'diligenciado_gh'])
+                    ->where(function ($jefe) {
+                        $jefe->whereNull('jefe_firma')
+                            ->orWhereNull('asignado_sst');
+                    });
+                break;
+
+            case RevisionDesempeno::ESTADO_SST:
+                $query->whereNull('sst_firma')
+                    ->where(function ($sst) {
+                        $sst->where('estado', RevisionDesempeno::ESTADO_SST)
+                            ->orWhere(function ($legacy) {
+                                $legacy->whereIn('estado', [RevisionDesempeno::ESTADO_JEFE, 'diligenciado_gh'])
+                                    ->whereNotNull('jefe_firma')
+                                    ->whereNotNull('asignado_sst');
+                            });
+                    });
+                break;
+
+            case RevisionDesempeno::ESTADO_GERENCIA:
+                $query->where(function ($estado) {
+                    $estado->whereIn('estado', [RevisionDesempeno::ESTADO_GERENCIA, 'diligenciado_sst'])
+                        ->orWhere(function ($sst) {
+                            $sst->where('estado', RevisionDesempeno::ESTADO_SST)
+                                ->whereNotNull('sst_firma');
+                        })
+                        ->orWhere('gerencia_cumple', 3);
+                })
+                    ->where(function ($estado) {
+                        $estado->whereNull('estado')
+                            ->orWhere('estado', '!=', RevisionDesempeno::ESTADO_TERMINADO);
+                    })
+                    ->where(function ($cumple) {
+                        $cumple->whereNull('gerencia_cumple')
+                            ->orWhereNotIn('gerencia_cumple', ['Si', 'si', 'No', 'no']);
+                    });
+                break;
+
+            case RevisionDesempeno::ESTADO_TERMINADO:
+                $query->where(function ($terminado) {
+                    $terminado->where('estado', RevisionDesempeno::ESTADO_TERMINADO)
+                        ->orWhereIn('gerencia_cumple', ['Si', 'si', 'No', 'no']);
+                });
+                break;
+        }
+    }
+
+    /**
+     * Valida que el usuario pueda gestionar la etapa actual de la revisión.
+     */
+    private function autorizarGestionEtapa(RevisionDesempeno $revision, string $etapa): void
+    {
+        $user = Auth::user();
+        $roleId = (int) ($user->role_id ?? 0);
+        $userId = (int) ($user->id ?? 0);
+        $canManageAll = in_array($roleId, [1, 12], true);
+
+        $rolesPermitidos = match ($etapa) {
+            RevisionDesempeno::ESTADO_GH => [1, 2, 12],
+            RevisionDesempeno::ESTADO_JEFE => [1, 2, 4, 10, 12, 13],
+            RevisionDesempeno::ESTADO_SST => [1, 3, 11, 12, 13],
+            RevisionDesempeno::ESTADO_GERENCIA => [1, 5, 12],
+            default => [],
+        };
+
+        abort_unless(in_array($roleId, $rolesPermitidos, true), 403);
+
+        if (! $canManageAll && $etapa !== RevisionDesempeno::ESTADO_GERENCIA) {
+            $asignado = match ($etapa) {
+                RevisionDesempeno::ESTADO_GH => $revision->asignado_gh,
+                RevisionDesempeno::ESTADO_JEFE => $revision->jefe,
+                RevisionDesempeno::ESTADO_SST => $revision->asignado_sst,
+                default => null,
+            };
+
+            abort_unless((int) $asignado === $userId, 403);
+        }
+
+        abort_unless($revision->etapaActual() === $etapa, 403);
+    }
+
+    private function autorizarAdministracion(bool $soloAdmin = false): void
+    {
+        $roleId = (int) (Auth::user()->role_id ?? 0);
+        $rolesPermitidos = $soloAdmin ? [1] : [1, 12];
+
+        abort_unless(in_array($roleId, $rolesPermitidos, true), 403);
+    }
+
+    private function autorizarCreacion(): void
+    {
+        $roleId = (int) (Auth::user()->role_id ?? 0);
+
+        abort_unless(in_array($roleId, [1, 2, 12], true), 403);
+    }
+
+    private function autorizarReportes(): void
+    {
+        $roleId = (int) (Auth::user()->role_id ?? 0);
+
+        abort_unless(in_array($roleId, [1, 2, 12], true), 403);
+    }
 
     public function create()
     {
+        $this->autorizarCreacion();
+
         $empleados = Empleado::all();
 
         // Obtener únicamente empleados cuyo role_id = 2
@@ -75,7 +608,12 @@ class RevisionDesempenoController extends Controller
 
     public function store(Request $request)
     {
-        $revision = RevisionDesempeno::create($request->all());
+        $this->autorizarCreacion();
+
+        $data = $request->all();
+        $data['estado'] = RevisionDesempeno::ESTADO_GH;
+
+        $revision = RevisionDesempeno::create($data);
         $ultimoRegistro = RevisionDesempeno::latest('id')->first();
 
         MovimientoRevision::create([
@@ -86,12 +624,14 @@ class RevisionDesempenoController extends Controller
             'fecha_hora' => Carbon::now(),
         ]);
         //return redirect()->route('revision_desempeno.edit.gh', $revision->id);
-        return redirect()->route('revision_desempeno.lista.gh');
+        return redirect()->route('revision_desempeno.index', ['etapa' => 'gh']);
 
     }
 
     public function update(Request $request, $id)
 {
+    $this->autorizarAdministracion();
+
     $registro = RevisionDesempeno::findOrFail($id);
 
     $data = $request->except([
@@ -104,6 +644,14 @@ class RevisionDesempenoController extends Controller
         'sst_firma_actual',
         'jefe_firma_actual',
     ]);
+
+    if (array_key_exists('estado', $data)) {
+        $data['estado'] = RevisionDesempeno::normalizarEstado($data['estado']);
+    }
+
+    if (array_key_exists('gerencia_cumple', $data)) {
+        $data['gerencia_cumple'] = RevisionDesempeno::normalizarGerenciaCumple($data['gerencia_cumple']);
+    }
 
     // Cargar datos al modelo
     $registro->fill($data);
@@ -142,6 +690,8 @@ class RevisionDesempenoController extends Controller
 
     public function destroy($id)
 {
+    $this->autorizarAdministracion(true);
+
     $registro = RevisionDesempeno::findOrFail($id);
 
     // Cambiar estado a inactivo (eliminación lógica)
@@ -161,219 +711,6 @@ class RevisionDesempenoController extends Controller
         ->route('revision_desempeno.index')
         ->with('success', 'Registro eliminado correctamente.');
 }
-    // *****************************   listados de revision por estados *******************************************
-
-    public function listaGh(Request $request)
-{
-    $user = Auth::user();
-    
-    // Iniciamos la consulta
-    $query = RevisionDesempeno::query(); 
-
-    // AGREGAMOS LA CONDICIÓN: Solo las que no tienen firma de GH
-    $query->whereNull('gh_firma');
-
-    // Filtro de seguridad por usuario (opcional, según tu necesidad)
-    if ($user->role_id !== 1) {
-        $query->where('asignado_gh', $user->id);
-    }
-
-    // Buscador para filtrar entre todos los resultados nulos
-    if ($request->filled('search')) {
-        $buscar = $request->input('search');
-        $query->where(function ($q) use ($buscar) {
-            $q->where('id', 'like', "%$buscar%")
-                ->orWhere('cedula', 'like', "%$buscar%")
-                ->orWhere('nombre_trabajador', 'like', "%$buscar%");
-        });
-    }
-
-    $revisiones = $query->latest('fecha_solicitud')->paginate(10);
-
-    if ($request->ajax()) {
-        return view('revision_desempeno.panel_gh', compact('revisiones'))->render();
-    }
-
-    return view('revision_desempeno.panel_gh', compact('revisiones'));
-}
-
-
-    public function listaSst(Request $request)
-        {
-        $user = Auth::user();
-
-        $query = RevisionDesempeno::whereNull('sst_firma') // Condición fija obligatoria
-        ->where(function ($q) {
-            // Grupo de condiciones opcionales (OR)
-            $q->whereIn('estado', ['sst', 'jefe', 'diligenciado_gh'])
-            ->orWhereNull('sst_diligenciado_por')
-            ->orWhere('sst_diligenciado_por', '');
-        });
-            //$query = RevisionDesempeno::query();
-
-            // Si NO es administrador, filtra por el usuario asignado
-            if ($user->role_id !== 1) {
-                $query->where('asignado_sst', $user->id);
-            }
-
-            // Filtros si deseas
-             if ($request->filled('search')) {
-                $buscar = $request->input('search');
-                $query->where(function ($q) use ($buscar) {
-                    $q->where('id', 'like', "%$buscar%")
-                    ->orWhere('cedula', 'like', "%$buscar%")
-                    ->orWhere('fecha_solicitud', 'like', "%$buscar%")
-                    ->orWhere('nombre_trabajador', 'like', "%$buscar%");
-                });
-            }
-             $revisiones = $query->latest('fecha_solicitud')->paginate(7);
-
-            if ($request->ajax()) {
-                return view('revision_desempeno.panel_sst', compact('revisiones'))->render();
-            }
-
-            return view('revision_desempeno.panel_sst', compact('revisiones'));
-        }
-
-
-
-    public function listaJefe(Request $request)
-{
-    $user = Auth::user();
-
-    $query = RevisionDesempeno::query();
-
-    // filtro principal
-
-    // filtro por jefe si no es admin
-    if ($user->role_id != 1) {
-       $query->where('jefe', $user->id)
-      ->where('created_at', '>=', now()->subDays(365))
-      ->whereIn('reviso_director_agronomico', [0, 1]);
-    }
-
-    // buscador
-    if ($request->filled('search')) {
-
-        $buscar = $request->search;
-
-        $query->where(function ($q) use ($buscar) {
-
-            $q->where('id', 'like', "%{$buscar}%")
-            ->orWhere('cedula', 'like', "%{$buscar}%")
-            ->orWhere('fecha_solicitud', 'like', "%{$buscar}%")
-            ->orWhere('nombre_trabajador', 'like', "%{$buscar}%");
-
-        });
-    }
-
-    $revisiones = $query
-        ->orderBy('fecha_solicitud', 'desc')
-        ->paginate(7);
-
-    if ($request->ajax()) {
-        return view('revision_desempeno.panel_jefe', compact('revisiones'))->render();
-    }
-
-    return view('revision_desempeno.panel_jefe', compact('revisiones'));
-}
-
-
-    public function listaGerencia(Request $request)
-    {
-        $user = Auth::user();
-
-        // 1. Iniciamos la consulta con los filtros de estado O la marca especial de gerencia
-        $query = RevisionDesempeno::where(function ($q) {
-            $q->whereIn('estado', ['gerencia', 'diligenciado_sst', 'sst'])
-              ->orWhere('gerencia_cumple', 3);
-        });
-
-        // 2. Aplicamos la condición fija: Solo lo que no tenga fecha de gerencia
-        // Esto hará que tu lista sea de "Pendientes"
-        $query->whereNull('fecha_gerencia');
-
-        // 3. Filtro de búsqueda (si el usuario escribe en el input)
-        if ($request->filled('search')) {
-            $buscar = $request->input('search');
-            $query->where(function ($q) use ($buscar) {
-                $q->where('id', 'like', "%$buscar%")
-                  ->orWhere('cedula', 'like', "%$buscar%")
-                  ->orWhere('nombre_trabajador', 'like', "%$buscar%")
-                  ->orWhere('fecha_solicitud', 'like', "%$buscar%");
-            });
-        }
-
-        // 4. Ordenar por lo más reciente y paginar
-        $revisiones = $query->latest('fecha_solicitud')->paginate(7);
-
-        // 5. Manejo de respuesta AJAX (para que la búsqueda sea fluida sin recargar)
-        if ($request->ajax()) {
-            return view('revision_desempeno.panel_gerencia', compact('revisiones'))->render();
-        }
-
-        // 6. Retorno de vista normal
-        return view('revision_desempeno.panel_gerencia', compact('revisiones'));
-    }
-
-
-
-    public function terminados(Request $request)
-    {
-        $userId = Auth::id();
-
-        $query = RevisionDesempeno::where('gerencia_cumple', 'si');
-
-          
-
-        // Filtros si deseas
-         if ($request->filled('search')) {
-                $buscar = $request->input('search');
-                $query->where(function ($q) use ($buscar) {
-                    $q->where('id', 'like', "%$buscar%")
-                    ->orWhere('cedula', 'like', "%$buscar%")
-                    ->orWhere('fecha_solicitud', 'like', "%$buscar%")
-                    ->orWhere('nombre_trabajador', 'like', "%$buscar%");
-                });
-            }
-             $revisiones = $query->latest('fecha_solicitud')->paginate(7);
-
-            if ($request->ajax()) {
-                return view('revision_desempeno.panel_terminado', compact('revisiones'))->render();
-            }
-
-            return view('revision_desempeno.panel_terminado', compact('revisiones'));
-        }
-
-    public function terminadosNo(Request $request)
-    {
-        $userId = Auth::id();
-
-        $query = RevisionDesempeno::where('estado', 'terminado')
-         ->where('gerencia_cumple', 'no');
-
-          
-
-       // Filtros si deseas
-         if ($request->filled('search')) {
-                $buscar = $request->input('search');
-                $query->where(function ($q) use ($buscar) {
-                    $q->where('id', 'like', "%$buscar%")
-                    ->orWhere('cedula', 'like', "%$buscar%")
-                    ->orWhere('fecha_solicitud', 'like', "%$buscar%")
-                    ->orWhere('nombre_trabajador', 'like', "%$buscar%");
-                });
-            }
-             $revisiones = $query->latest('fecha_solicitud')->paginate(7);
-
-            if ($request->ajax()) {
-                return view('revision_desempeno.panel_terminado_no', compact('revisiones'))->render();
-            }
-
-            return view('revision_desempeno.panel_terminado_no', compact('revisiones'));
-        }
-
-
 // ***************************************** Zona de ediciones por estado *************************************
 public function detalleRevision($id)
     {
@@ -386,6 +723,8 @@ public function detalleRevision($id)
 public function editGH($id)
 {
     $revision = RevisionDesempeno::findOrFail($id);
+    $this->autorizarGestionEtapa($revision, RevisionDesempeno::ESTADO_GH);
+
     $empleadosGestionHumana = User::whereIn('role_id', [11, 13])->get();
     $usuario = auth()->user();
 
@@ -414,6 +753,8 @@ public function editGH($id)
 
     $revision = RevisionDesempeno::findOrFail($id);
     $usuario  = auth()->user();
+
+    $this->autorizarGestionEtapa($revision, RevisionDesempeno::ESTADO_GH);
 
     Log::info('Registro encontrado (Pre-update):', $revision->toArray());
 
@@ -491,6 +832,7 @@ public function editGH($id)
         }
 
         $validatedData['gh_firma'] = $firmaPath;
+        $validatedData['estado'] = RevisionDesempeno::ESTADO_JEFE;
 
         // ================= ACTUALIZAR REVISIÓN =================
         $revision->update($validatedData);
@@ -506,8 +848,12 @@ public function editGH($id)
         ]);
 
         return redirect()
-            ->route('revision_desempeno.lista.gh')
+            ->route('revision_desempeno.index', ['etapa' => 'gh'])
             ->with('success', 'Revisión actualizada correctamente');
+
+    } catch (\Illuminate\Validation\ValidationException $e) {
+
+        throw $e;
 
     } catch (\Throwable $e) {
 
@@ -526,12 +872,15 @@ public function editGH($id)
     public function editSST($id)
     {
         $revision = RevisionDesempeno::findOrFail($id);
+        $this->autorizarGestionEtapa($revision, RevisionDesempeno::ESTADO_SST);
+
         $empleados = User::whereIn('role_id', [10, 11, 12, 4, 5,13])->get();
         return view('revision_desempeno.editSST', compact('revision', 'empleados'));
     }
     public function updateSST(Request $request, $id)
 {
     $revision = RevisionDesempeno::findOrFail($id);
+    $this->autorizarGestionEtapa($revision, RevisionDesempeno::ESTADO_SST);
 
     $validatedData = $request->validate([
         'cumplimiento_sgsst' => 'nullable|string',
@@ -545,7 +894,7 @@ public function editGH($id)
         'sst_fecha' => 'required|date',
         'sst_cumple' => 'nullable|string',
         'asignado_gerencia' => 'nullable|string',
-        'estado' => 'required|string',
+        'estado' => 'nullable|string',
         'mensaje_gerencia' => 'nullable|string',
     ]);
 
@@ -590,6 +939,12 @@ public function editGH($id)
 
         /* ============================ */
 
+        $validatedData['estado'] = RevisionDesempeno::ESTADO_GERENCIA;
+
+        if (empty($validatedData['asignado_gerencia'])) {
+            $validatedData['asignado_gerencia'] = User::where('role_id', 5)->value('id');
+        }
+
         $revision->update($validatedData);
 
         $ultimoRegistro = RevisionDesempeno::latest('updated_at')->first();
@@ -603,7 +958,7 @@ public function editGH($id)
         ]);
 
         return redirect()
-            ->route('revision_desempeno.lista.sst', $revision->id)
+            ->route('revision_desempeno.index', ['etapa' => 'sst'])
             ->with('success', 'Sección SST actualizada correctamente');
 
     } catch (\Exception $e) {
@@ -621,7 +976,9 @@ public function editGH($id)
     public function editJefe($id)
     {
         $revision = RevisionDesempeno::findOrFail($id);
-        $empleados = User::whereIn('role_id', [13,3])->get();
+        $this->autorizarGestionEtapa($revision, RevisionDesempeno::ESTADO_JEFE);
+
+        $empleados = User::whereIn('role_id', [3, 11, 13])->get();
         $jefe_inmediato = Empleado::where('rol', 'jefe_inmediato')->get();
         return view('revision_desempeno.editjefe', compact('revision', 'empleados', 'jefe_inmediato'));
     }
@@ -629,6 +986,7 @@ public function editGH($id)
     public function updateJefe(Request $request, $id)
     {
         $revision = RevisionDesempeno::findOrFail($id);
+        $this->autorizarGestionEtapa($revision, RevisionDesempeno::ESTADO_JEFE);
 
         $validatedData = $request->validate([
             'labor_actual' => 'nullable|string',
@@ -649,9 +1007,15 @@ public function editGH($id)
             'jefe_cumple' => 'nullable|string',
             'asignado_sst' => 'nullable|string',
             'estado' => 'required|string',
-            'revisado_por' => 'nullable|string',
-            'reviso_director_agronomico' => 'nullable|integer'
+            'revisado_por' => 'nullable|string'
         ]);
+
+        if (($validatedData['estado'] ?? null) === RevisionDesempeno::ESTADO_SST
+            && empty($validatedData['asignado_sst'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'asignado_sst' => 'Debe seleccionar el responsable de SST.',
+            ]);
+        }
 
         try {
 
@@ -695,6 +1059,11 @@ public function editGH($id)
 
             /* ============================ */
 
+            $estadoSolicitado = RevisionDesempeno::normalizarEstado($validatedData['estado'] ?? null);
+            $validatedData['estado'] = $estadoSolicitado === RevisionDesempeno::ESTADO_JEFE
+                ? RevisionDesempeno::ESTADO_JEFE
+                : RevisionDesempeno::ESTADO_SST;
+
             $revision->update($validatedData);
 
             $ultimoRegistro = RevisionDesempeno::latest('updated_at')->first();
@@ -708,7 +1077,7 @@ public function editGH($id)
             ]);
 
             return redirect()
-                ->route('revision_desempeno.lista.jefe', $revision->id)
+                ->route('revision_desempeno.index', ['etapa' => 'jefe'])
                 ->with('success', 'Evaluación de Jefatura actualizada correctamente');
 
         } catch (\Exception $e) {
@@ -725,6 +1094,8 @@ public function editGH($id)
     public function editGerencia($id)
     {
         $revision = RevisionDesempeno::findOrFail($id);
+        $this->autorizarGestionEtapa($revision, RevisionDesempeno::ESTADO_GERENCIA);
+
         $empleados = Empleado::all();
         return view('revision_desempeno.editGerencia', compact('revision', 'empleados'));
     }
@@ -743,10 +1114,11 @@ public function editGH($id)
     public function updateGerencia(Request $request, $id)
 {
     $revision = RevisionDesempeno::findOrFail($id);
+    $this->autorizarGestionEtapa($revision, RevisionDesempeno::ESTADO_GERENCIA);
 
     $validatedData = $request->validate([
         'fecha_gerencia' => 'required|date',
-        'gerencia_cumple' => 'nullable|string',
+        'gerencia_cumple' => 'required|in:Si,No,si,no',
         'observaciones_gerencia' => 'nullable|string',
         'autorizado_por' => 'required|string',
 
@@ -758,7 +1130,7 @@ public function editGH($id)
         'revisado_por' => 'nullable|string',
         'aprobado_por' => 'nullable|string',
         'fecha_aprobacion' => 'nullable|date',
-        'estado' => 'required|string',
+        'estado' => 'nullable|string',
     ]);
 
     try {
@@ -802,6 +1174,9 @@ public function editGH($id)
 
         /* ============================ */
 
+        $validatedData['gerencia_cumple'] = RevisionDesempeno::normalizarGerenciaCumple($validatedData['gerencia_cumple']);
+        $validatedData['estado'] = RevisionDesempeno::ESTADO_TERMINADO;
+
         $revision->update($validatedData);
 
         $ultimoRegistro = RevisionDesempeno::latest('updated_at')->first();
@@ -815,7 +1190,7 @@ public function editGH($id)
         ]);
 
         return redirect()
-            ->route('revision_desempeno.lista.gerencia')
+            ->route('revision_desempeno.index', ['etapa' => 'gerencia'])
             ->with('success', 'Revisión de desempeño finalizada correctamente.');
 
     } catch (\Exception $e) {
@@ -831,6 +1206,8 @@ public function editGH($id)
 
    public function edit($id)
     {
+        $this->autorizarAdministracion();
+
         $registro = RevisionDesempeno::findOrFail($id);
 
         $empleados = Empleado::all();
@@ -857,7 +1234,7 @@ public function editGH($id)
             return response()->json([
                 'status' => 'found',
                 'total' => $faltas->count(),
-                'detalle_url' => route('faltas.trabajador.detalle', ['cedula' => $cedula])
+                'detalle_url' => route('faltas_disciplinarias.index', ['tab' => 'faltas', 'search' => $cedula])
             ]);
         } else {
             return response()->json(['status' => 'not_found']);
@@ -866,37 +1243,24 @@ public function editGH($id)
 
     public function verFaltas($cedula)
     {
-        $faltas = FaltaDisciplinaria::where('numero_documento_trabajador', $cedula)->get();
-
-        return view('revision_desempeno.faltas_usuario', compact('faltas', 'cedula'));
+        return redirect()->route('faltas_disciplinarias.index', ['tab' => 'faltas', 'search' => $cedula]);
     }
 
     public function verSanciones($cedula)
     {
-
-         $faltas = DB::table('faltas_disciplinarias')
-                    ->where('numero_documento_trabajador', $cedula)
-                    ->where('sancion', '1')
-                    ->get();
-
-        return view('faltas_disciplinarias.detalle_sanciones', compact('faltas', 'cedula'));
+        return redirect()->route('faltas_disciplinarias.index', ['tab' => 'faltas', 'search' => $cedula]);
     }
 
     public function verSuspenciones($cedula)
     {
-        $faltas = Suspension::where('cedula', $cedula)->get();
-
-        return view('revision_desempeno.suspenciones_usuario', compact('faltas', 'cedula'));
+        return redirect()->route('suspensiones.index', ['search' => $cedula]);
     }
 
     public function verInasistencias($cedula)
     {
-        $faltas = Suspension::where('cedula', $cedula)->get();
-
-        return view('revision_desempeno.inasistencias_usuario', compact('faltas', 'cedula'));
+        return redirect()->route('inasistencias.index', ['search' => $cedula]);
     }
 
-    
     public function buscarLlamados($cedula)
     {
         $llamados = LlamadoAtencion::where('documento', $cedula)->get();
@@ -905,7 +1269,7 @@ public function editGH($id)
             return response()->json([
                 'status' => 'found',
                 'total' => $llamados->count(),
-                'detalle_url' => route('llamados.trabajador.detalle', ['cedula' => $cedula])
+                'detalle_url' => route('llamados_atencion.index', ['search' => $cedula])
             ]);
         } else {
             return response()->json(['status' => 'not_found']);
@@ -914,50 +1278,37 @@ public function editGH($id)
 
     public function verLlamados($cedula)
     {
-        $llamados = LlamadoAtencion::where('documento', $cedula)->get();
-        return view('revision_desempeno.detalle_llamados', compact('llamados', 'cedula'));
-    }
-
-
-    
-
-
-    public function detalleInasistencias($cedula)
-    {
-        $inasistencias = FaltaDisciplinaria::whereRaw('TRIM(numero_documento_trabajador) = ?', [$cedula])
-            ->whereRaw('LOWER(TRIM(clase_falta)) = ?', ['inasistencia'])
-            ->get();
-
-        return view('revision.inasistencias_detalle', compact('inasistencias', 'cedula'));
+        return redirect()->route('llamados_atencion.index', ['search' => $cedula]);
     }
 
     public function buscarInasistencias($cedula)
-    {        $inasistencias = DB::table('suspensiones')
-            ->where('cedula', $cedula)            
+    {
+        $inasistencias = DB::table('suspensiones')
+            ->where('cedula', $cedula)
             ->count();
 
         if ($inasistencias > 0) {
             return response()->json([
                 'status' => 'found',
                 'total' => $inasistencias,
-                'detalle_url' => route('inasistencias.trabajador.detalle', ['cedula' => $cedula])
+                'detalle_url' => route('inasistencias.index', ['search' => $cedula])
             ]);
         } else {
             return response()->json(['status' => 'not_found']);
         }
     }
 
-    public function buscarSuspenciones($cedula) 
+    public function buscarSuspenciones($cedula)
     {
-            $suspensiones = DB::table('suspensiones')
-            ->where('cedula', $cedula)            
+        $suspensiones = DB::table('suspensiones')
+            ->where('cedula', $cedula)
             ->count();
 
         if ($suspensiones > 0) {
             return response()->json([
                 'status' => 'found',
                 'total' => $suspensiones,
-                'detalle_url' => route('suspenciones.trabajador.detalle', ['cedula' => $cedula])
+                'detalle_url' => route('suspensiones.index', ['search' => $cedula])
             ]);
         } else {
             return response()->json(['status' => 'not_found']);
@@ -965,36 +1316,36 @@ public function editGH($id)
     }
 
     public function contarSanciones($cedula)
-        {
-            try {
-                // Validación básica
-                if (!is_numeric($cedula)) {
-                    return response()->json([
-                        'status' => 'error',
-                        'message' => 'Cédula debe ser numérica'
-                    ], 400);
-                }
-
-                $totalSanciones = DB::table('faltas_disciplinarias')
-                    ->where('numero_documento_trabajador', $cedula)
-                    ->where('sancion', '1')
-                    ->count();
-
-                return response()->json([
-                    'status' => $totalSanciones > 0 ? 'found' : 'not_found',
-                    'total' => $totalSanciones,
-                    'detalle_url' => $totalSanciones > 0 
-                        ? route('faltas.trabajador.sancion', ['cedula' => $cedula])
-                        : null
-                ]);
-
-            } catch (\Exception $e) {
+    {
+        try {
+            // Validación básica
+            if (!is_numeric($cedula)) {
                 return response()->json([
                     'status' => 'error',
-                    'message' => 'Error en el servidor: ' . $e->getMessage()
-                ], 500);
+                    'message' => 'Cédula debe ser numérica'
+                ], 400);
             }
+
+            $totalSanciones = DB::table('faltas_disciplinarias')
+                ->where('numero_documento_trabajador', $cedula)
+                ->where('sancion', '1')
+                ->count();
+
+            return response()->json([
+                'status' => $totalSanciones > 0 ? 'found' : 'not_found',
+                'total' => $totalSanciones,
+                'detalle_url' => $totalSanciones > 0
+                    ? route('faltas_disciplinarias.index', ['tab' => 'faltas', 'search' => $cedula])
+                    : null
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Error en el servidor: ' . $e->getMessage()
+            ], 500);
         }
+    }
 
         public function generarPDF($id)
         {
@@ -1047,59 +1398,28 @@ public function editGH($id)
 
         public function enviarRecordatorios()
         {
-            $revisiones = RevisionDesempeno::whereIn(
-                'estado',
-                ['gh', 'sst', 'jefe', 'gerencia']
-            )->get();
+            $roleId = (int) (Auth::user()->role_id ?? 0);
+            abort_unless(in_array($roleId, [1, 2], true), 403);
+
+            $revisiones = RevisionDesempeno::where('status', '!=', 0)->get();
 
             $usuarios = [];
 
             foreach ($revisiones as $revision) {
-
-                $usuarioId   = null;
-                $debeEnviar  = false;
-
-                switch ($revision->estado) {
-
-                    case 'gh':
-                        $usuarioId = $revision->asignado_gh;
-
-                        if ($revision->gh_cumple == 3) {
-                            $debeEnviar = true;
-                        }
-                        break;
-
-                    case 'sst':
-                        $usuarioId = $revision->asignado_sst;
-
-                        if ($revision->sst_cumple == 3) {
-                            $debeEnviar = true;
-                        }
-                        break;
-
-                    case 'jefe':
-                        $usuarioId = $revision->jefe;
-
-                        if ($revision->jefe_cumple == 3) {
-                            $debeEnviar = true;
-                        }
-                        break;
-
-                    case 'gerencia':
-                        $usuarioId = $revision->asignado_gerencia;
-
-                        if ($revision->gerencia_cumple == 3) {
-                            $debeEnviar = true;
-                        }
-                        break;
-                }
-
-                // ❌ No enviar si no cumple condiciones
-                if (!$debeEnviar || !$usuarioId) {
+                if ($revision->etapaActual() === RevisionDesempeno::ESTADO_TERMINADO) {
                     continue;
                 }
 
-                // Agrupar revisiones por usuario
+                $usuarioId = $revision->responsableActual();
+
+                if (! $usuarioId && $revision->etapaActual() === RevisionDesempeno::ESTADO_GERENCIA) {
+                    $usuarioId = User::where('role_id', 5)->value('id');
+                }
+
+                if (! $usuarioId) {
+                    continue;
+                }
+
                 $usuarios[$usuarioId][] = $revision;
             }
 
@@ -1109,11 +1429,18 @@ public function editGH($id)
                 $usuario = User::find($usuarioId);
 
                 if ($usuario && $usuario->email) {
-                    Mail::to($usuario->email)
-                        ->send(new RevisionesPendientesMail(
-                            $usuario,
-                            collect($revsPendientes)->count()
-                        ));
+                    try {
+                        Mail::to($usuario->email)
+                            ->send(new RevisionesPendientesMail(
+                                $usuario,
+                                collect($revsPendientes)->count()
+                            ));
+                    } catch (\Throwable $e) {
+                        return back()->with(
+                            'error',
+                            'No se pudieron enviar los recordatorios. Verifique la configuración de correo del sistema.'
+                        );
+                    }
 
                 }
             }
@@ -1129,31 +1456,96 @@ public function editGH($id)
 
         public function reporte(Request $request)
         {
+        $this->autorizarReportes();
 
-        $query = \App\Models\RevisionDesempeno::query();
+        $search = trim((string) $request->input('search', ''));
+        $etapa = trim((string) $request->input('etapa', ''));
+        $anio = trim((string) $request->input('anio', ''));
+        $fechaInicio = trim((string) $request->input('fecha_inicio', ''));
+        $fechaFin = trim((string) $request->input('fecha_fin', ''));
 
-        if($request->fecha_inicio && $request->fecha_fin){
-            $query->whereBetween(
-                'fecha_solicitud',
-                [$request->fecha_inicio, $request->fecha_fin]
-            );
+        $query = RevisionDesempeno::where('status', '!=', 0);
+
+        if ($search !== '') {
+            $query->where(function ($subquery) use ($search) {
+                $subquery->where('id', 'LIKE', "%{$search}%")
+                    ->orWhere('cedula', 'LIKE', "%{$search}%")
+                    ->orWhere('nombre_trabajador', 'LIKE', "%{$search}%")
+                    ->orWhere('cargo', 'LIKE', "%{$search}%");
+            });
         }
 
-        if($request->estado){
-            $query->where('estado', $request->estado);
+        if (in_array($etapa, RevisionDesempeno::ESTADOS, true)) {
+            $this->applyEtapaCondition($query, $etapa);
         }
 
-        $registros = $query->orderByDesc('fecha_solicitud')->paginate(10);
+        if ($fechaInicio !== '' && $fechaFin !== '') {
+            $query->whereBetween('fecha_solicitud', [$fechaInicio, $fechaFin]);
+        } elseif ($fechaInicio !== '') {
+            $query->whereDate('fecha_solicitud', '>=', $fechaInicio);
+        } elseif ($fechaFin !== '') {
+            $query->whereDate('fecha_solicitud', '<=', $fechaFin);
+        }
+
+        if ($anio !== '' && ctype_digit($anio)) {
+            $query->whereYear('fecha_solicitud', (int) $anio);
+        }
+
+        $registros = $query
+            ->orderByDesc('fecha_solicitud')
+            ->orderByDesc('id')
+            ->paginate(10)
+            ->withQueryString();
+
+        $totalRevisiones = RevisionDesempeno::where('status', '!=', 0)->count();
+
+        $revisionesTerminadas = RevisionDesempeno::where('status', '!=', 0)
+            ->where(function ($terminado) {
+                $terminado->where('estado', RevisionDesempeno::ESTADO_TERMINADO)
+                    ->orWhereIn('gerencia_cumple', ['Si', 'si', 'No', 'no']);
+            })
+            ->count();
+
+        $revisionesPendientes = max(0, $totalRevisiones - $revisionesTerminadas);
+
+        $anios = RevisionDesempeno::where('status', '!=', 0)
+            ->whereNotNull('fecha_solicitud')
+            ->selectRaw('YEAR(fecha_solicitud) as anio')
+            ->distinct()
+            ->orderByDesc('anio')
+            ->pluck('anio');
+
+        $currentPage = $registros->currentPage();
+        $lastPage = $registros->lastPage();
+        $pageStart = max(1, $currentPage - 2);
+        $pageEnd = min($lastPage, $currentPage + 2);
 
         return view(
             'revision_desempeno.reporte',
-            compact('registros')
+            compact(
+                'registros',
+                'totalRevisiones',
+                'revisionesTerminadas',
+                'revisionesPendientes',
+                'search',
+                'etapa',
+                'anio',
+                'fechaInicio',
+                'fechaFin',
+                'anios',
+                'currentPage',
+                'lastPage',
+                'pageStart',
+                'pageEnd'
+            )
         );
 
         }
 
         public function generarPdfSeleccion(Request $request)
         {
+
+        $this->autorizarReportes();
 
         $ids = $request->ids;
 
@@ -1177,16 +1569,18 @@ public function editGH($id)
         public function pdfRango(Request $request)
     {
 
+        $this->autorizarReportes();
+
         $fechaInicio = $request->fecha_inicio;
         $fechaFin = $request->fecha_fin;
         $estado = $request->estado;
 
-        $query = \App\Models\RevisionDesempeno::query();
+        $query = \App\Models\RevisionDesempeno::where('status', '!=', 0);
 
         $query->whereBetween('fecha_solicitud', [$fechaInicio, $fechaFin]);
 
-        if($estado){
-            $query->where('estado',$estado);
+        if (in_array($estado, RevisionDesempeno::ESTADOS, true)) {
+            $this->applyEtapaCondition($query, $estado);
         }
 
         $registros = $query->orderBy('fecha_solicitud')->get();

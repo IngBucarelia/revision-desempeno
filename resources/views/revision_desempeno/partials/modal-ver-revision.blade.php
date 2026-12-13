@@ -1,0 +1,284 @@
+{{-- MODAL: VER REVISIÓN DE DESEMPEÑO --}}
+<dialog id="modal-ver-revision" class="corp-dialog corp-dialog--wide" closedby="any" aria-labelledby="modal-ver-revision-title">
+    <header class="corp-dialog-header">
+        <h1 id="modal-ver-revision-title" class="corp-dialog-title">Ficha de revisión de desempeño</h1>
+        <button type="button" class="corp-dialog-close" aria-label="Cerrar ventana" command="request-close" commandfor="modal-ver-revision" data-close-dialog>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+        </button>
+    </header>
+
+    <div class="corp-dialog-body">
+        <div class="view-empleado-head">
+            <span id="view-revision-avatar" class="table-user-avatar view-empleado-avatar" aria-hidden="true">R</span>
+            <div class="view-empleado-head-copy">
+                <h2 id="view-revision-name" class="view-empleado-name">—</h2>
+                <p id="view-revision-subtitle" class="view-empleado-sub">—</p>
+                <span id="view-revision-stage" class="table-pill table-pill--slate">—</span>
+            </div>
+        </div>
+
+        <div class="profile-sections-grid">
+            <article class="profile-group-card">
+                <h3 class="profile-group-title">Información general</h3>
+                <dl class="profile-dl">
+                    <div class="profile-fact-item">
+                        <dt>ID revisión</dt>
+                        <dd id="view-revision-id" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Cédula</dt>
+                        <dd id="view-revision-cedula" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Cargo</dt>
+                        <dd id="view-revision-cargo">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Fecha solicitud</dt>
+                        <dd id="view-revision-fecha-solicitud" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Fecha ingreso</dt>
+                        <dd id="view-revision-fecha-ingreso" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Prórrogas</dt>
+                        <dd id="view-revision-prorrogas">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Fecha vencimiento</dt>
+                        <dd id="view-revision-fecha-vencimiento" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Responsable actual</dt>
+                        <dd id="view-revision-responsable">—</dd>
+                    </div>
+                </dl>
+            </article>
+
+            <article class="profile-group-card">
+                <h3 class="profile-group-title">Historial disciplinario</h3>
+                <dl class="profile-dl">
+                    <div class="profile-fact-item">
+                        <dt>Faltas disciplinarias</dt>
+                        <dd>
+                            <span id="view-revision-faltas">0</span>
+                            <a data-historial-link="faltas" href="#" target="_blank" rel="noopener" class="table-doc-link" hidden>Ver</a>
+                        </dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Llamados de atención</dt>
+                        <dd>
+                            <span id="view-revision-llamados">0</span>
+                            <a data-historial-link="llamados" href="#" target="_blank" rel="noopener" class="table-doc-link" hidden>Ver</a>
+                        </dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Sanciones</dt>
+                        <dd>
+                            <span id="view-revision-sanciones">0</span>
+                            <a data-historial-link="sanciones" href="#" target="_blank" rel="noopener" class="table-doc-link" hidden>Ver</a>
+                        </dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Inasistencias</dt>
+                        <dd>
+                            <span id="view-revision-inasistencias">0</span>
+                            <a data-historial-link="inasistencias" href="#" target="_blank" rel="noopener" class="table-doc-link" hidden>Ver</a>
+                        </dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Suspensiones</dt>
+                        <dd>
+                            <span id="view-revision-suspenciones">0</span>
+                            <a data-historial-link="suspenciones" href="#" target="_blank" rel="noopener" class="table-doc-link" hidden>Ver</a>
+                        </dd>
+                    </div>
+                </dl>
+            </article>
+
+            <article class="profile-group-card">
+                <h3 class="profile-group-title">Gestión Humana</h3>
+                <dl class="profile-dl">
+                    <div class="profile-fact-item">
+                        <dt>¿Cumple?</dt>
+                        <dd id="view-revision-gh-cumple">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Diligenciado por</dt>
+                        <dd id="view-revision-gh-diligenciado">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Fecha</dt>
+                        <dd id="view-revision-gh-fecha" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Firma</dt>
+                        <dd>
+                            <div class="revision-signature-box">
+                                <img id="view-revision-gh-firma" class="revision-signature-img" alt="Firma de Gestión Humana" hidden>
+                                <span id="view-revision-gh-firma-empty" class="corp-hint">Sin firma registrada</span>
+                            </div>
+                        </dd>
+                    </div>
+                    <div class="profile-fact-item" style="grid-column: 1 / -1;">
+                        <dt>Observaciones</dt>
+                        <dd id="view-revision-gh-observaciones" class="revision-text-block">—</dd>
+                    </div>
+                </dl>
+            </article>
+
+            <article class="profile-group-card">
+                <h3 class="profile-group-title">Evaluación de jefatura</h3>
+                <dl class="profile-dl">
+                    <div class="profile-fact-item" style="grid-column: 1 / -1;">
+                        <dt>Labor actual</dt>
+                        <dd id="view-revision-jefe-labor" class="revision-text-block">—</dd>
+                    </div>
+                    <div class="profile-fact-item" style="grid-column: 1 / -1;">
+                        <dt>Labores desempeñadas</dt>
+                        <dd id="view-revision-jefe-labores" class="revision-text-block">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Calidad laboral</dt>
+                        <dd id="view-revision-jefe-calidad" class="revision-text-block">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Cumplimiento</dt>
+                        <dd id="view-revision-jefe-cumplimiento" class="revision-text-block">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Productividad</dt>
+                        <dd id="view-revision-jefe-productividad" class="revision-text-block">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Relaciones</dt>
+                        <dd id="view-revision-jefe-relaciones" class="revision-text-block">—</dd>
+                    </div>
+                    <div class="profile-fact-item" style="grid-column: 1 / -1;">
+                        <dt>Otras observaciones</dt>
+                        <dd id="view-revision-jefe-otras" class="revision-text-block">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>¿Cumple?</dt>
+                        <dd id="view-revision-jefe-cumple">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Diligenciado por</dt>
+                        <dd id="view-revision-jefe-diligenciado">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Fecha</dt>
+                        <dd id="view-revision-jefe-fecha" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Firma</dt>
+                        <dd>
+                            <div class="revision-signature-box">
+                                <img id="view-revision-jefe-firma" class="revision-signature-img" alt="Firma de jefatura" hidden>
+                                <span id="view-revision-jefe-firma-empty" class="corp-hint">Sin firma registrada</span>
+                            </div>
+                        </dd>
+                    </div>
+                </dl>
+            </article>
+
+            <article class="profile-group-card">
+                <h3 class="profile-group-title">Seguridad y Salud en el Trabajo</h3>
+                <dl class="profile-dl">
+                    <div class="profile-fact-item" style="grid-column: 1 / -1;">
+                        <dt>Cumplimiento SG-SST</dt>
+                        <dd id="view-revision-sst-cumplimiento" class="revision-text-block">—</dd>
+                    </div>
+                    <div class="profile-fact-item" style="grid-column: 1 / -1;">
+                        <dt>Hábitos y comportamientos</dt>
+                        <dd id="view-revision-sst-habitos" class="revision-text-block">—</dd>
+                    </div>
+                    <div class="profile-fact-item" style="grid-column: 1 / -1;">
+                        <dt>Mensaje a gerencia</dt>
+                        <dd id="view-revision-sst-mensaje" class="revision-text-block">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>¿Cumple?</dt>
+                        <dd id="view-revision-sst-cumple">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Diligenciado por</dt>
+                        <dd id="view-revision-sst-diligenciado">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Fecha</dt>
+                        <dd id="view-revision-sst-fecha" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Firma</dt>
+                        <dd>
+                            <div class="revision-signature-box">
+                                <img id="view-revision-sst-firma" class="revision-signature-img" alt="Firma de SST" hidden>
+                                <span id="view-revision-sst-firma-empty" class="corp-hint">Sin firma registrada</span>
+                            </div>
+                        </dd>
+                    </div>
+                </dl>
+            </article>
+
+            <article class="profile-group-card">
+                <h3 class="profile-group-title">Gerencia</h3>
+                <dl class="profile-dl">
+                    <div class="profile-fact-item">
+                        <dt>Fecha</dt>
+                        <dd id="view-revision-gerencia-fecha" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>¿Cumple?</dt>
+                        <dd id="view-revision-gerencia-cumple">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Autorizado por</dt>
+                        <dd id="view-revision-gerencia-autorizado">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Fecha aprobación</dt>
+                        <dd id="view-revision-gerencia-fecha-aprobacion" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item" style="grid-column: 1 / -1;">
+                        <dt>Observaciones</dt>
+                        <dd id="view-revision-gerencia-observaciones" class="revision-text-block">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Firma</dt>
+                        <dd>
+                            <div class="revision-signature-box">
+                                <img id="view-revision-gerencia-firma" class="revision-signature-img" alt="Firma de gerencia" hidden>
+                                <span id="view-revision-gerencia-firma-empty" class="corp-hint">Sin firma registrada</span>
+                            </div>
+                        </dd>
+                    </div>
+                </dl>
+            </article>
+
+            <article class="profile-group-card">
+                <h3 class="profile-group-title">Auditoría</h3>
+                <dl class="profile-dl">
+                    <div class="profile-fact-item">
+                        <dt>Creado</dt>
+                        <dd id="view-revision-creado" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Última actualización</dt>
+                        <dd id="view-revision-actualizado" class="table-mono">—</dd>
+                    </div>
+                </dl>
+            </article>
+        </div>
+    </div>
+
+    <footer class="corp-dialog-footer corp-dialog-footer--padded">
+        <button type="button" class="corp-btn corp-btn--secondary" command="request-close" commandfor="modal-ver-revision" data-close-dialog>Cerrar</button>
+        <a id="view-revision-print" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary" hidden>Imprimir PDF</a>
+        <button id="view-revision-edit" type="button" class="corp-btn corp-btn--primary" data-view-edit-revision hidden>Editar datos</button>
+    </footer>
+</dialog>

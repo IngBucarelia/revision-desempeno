@@ -154,7 +154,7 @@
     <tr><td colspan="6" class="seccion">GERENCIA</td></tr>
     <tr>
         <td><strong>Fecha</strong></td><td>{{ $registro->fecha_gerencia }}</td>
-        <td><strong>Cumple</strong></td><td>{{ $registro->gerencia_cumple }}</td>
+        <td><strong>Cumple</strong></td><td>{{ $registro->gerenciaCumpleEtiqueta() }}</td>
         <td><strong>Observaciones</strong></td><td>{{ $registro->observaciones_gerencia }}</td>
     </tr>
     <tr>
