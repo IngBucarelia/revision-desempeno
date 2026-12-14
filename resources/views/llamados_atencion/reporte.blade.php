@@ -266,20 +266,6 @@
                                                         </svg>
                                                     </button>
 
-                                                    @if (! $isFirmado)
-                                                        <a
-                                                            href="{{ route('llamados_atencion.recibido.form', $reg->id) }}"
-                                                            class="table-action-btn table-action-btn--edit"
-                                                            aria-label="Registrar recibido del llamado de atención de {{ $reg->trabajador }}"
-                                                            title="Registrar recibido"
-                                                        >
-                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                                <path d="M12 20h9" />
-                                                                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                                                            </svg>
-                                                        </a>
-                                                    @endif
-
                                                     <a
                                                         href="{{ route('llamado.imprimir', $reg->id) }}"
                                                         target="_blank"

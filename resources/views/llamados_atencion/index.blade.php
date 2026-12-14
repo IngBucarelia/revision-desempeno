@@ -404,6 +404,23 @@
                                                                     </svg>
                                                                 </button>
 
+                                                                @if (in_array($estadoValor, [1, 3], true))
+                                                                    <button
+                                                                        type="button"
+                                                                        class="table-action-btn table-action-btn--recibido"
+                                                                        aria-label="Registrar recibido del llamado de {{ $llamado->trabajador }}"
+                                                                        title="Registrar recibido"
+                                                                        data-recibido-llamado
+                                                                        data-record='@json($payload)'
+                                                                    >
+                                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                                                            <path d="m17 8-5-5-5 5" />
+                                                                            <path d="M12 3v12" />
+                                                                        </svg>
+                                                                    </button>
+                                                                @endif
+
                                                                 <button
                                                                     type="button"
                                                                     class="table-action-btn table-action-btn--edit"
@@ -1132,6 +1149,91 @@
         </footer>
     </dialog>
 
+    {{-- MODAL: REGISTRAR RECIBIDO --}}
+    <dialog
+        id="modal-recibido-llamado"
+        class="corp-dialog corp-dialog--wide"
+        closedby="any"
+        aria-labelledby="modal-recibido-llamado-title"
+    >
+        <header class="corp-dialog-header">
+            <h1 id="modal-recibido-llamado-title" class="corp-dialog-title">Registrar recibido del llamado</h1>
+            <button
+                type="button"
+                class="corp-dialog-close"
+                aria-label="Cerrar ventana"
+                command="request-close"
+                commandfor="modal-recibido-llamado"
+                data-close-dialog
+            >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+            </button>
+        </header>
+
+        <form
+            id="form-recibido-llamado"
+            class="corp-dialog-body"
+            method="POST"
+            action=""
+            enctype="multipart/form-data"
+            data-module-form
+            data-action-template="{{ route('llamados_atencion.recibido.store', '__ID__') }}"
+            aria-labelledby="modal-recibido-llamado-title"
+        >
+            @csrf
+
+            <div class="view-empleado-head">
+                <span id="recibido-llamado-avatar" class="table-user-avatar view-empleado-avatar" aria-hidden="true">L</span>
+                <div class="view-empleado-head-copy">
+                    <h2 id="recibido-llamado-trabajador" class="view-empleado-name">—</h2>
+                    <p id="recibido-llamado-subtitle" class="view-empleado-sub">—</p>
+                    <span id="recibido-llamado-estado" class="table-pill table-pill--amber">Pendiente recibido</span>
+                </div>
+            </div>
+
+            <dl class="profile-dl">
+                <div class="profile-fact-item">
+                    <dt>Código</dt>
+                    <dd id="recibido-llamado-codigo" class="table-mono">—</dd>
+                </div>
+                <div class="profile-fact-item">
+                    <dt>Clase de falta</dt>
+                    <dd id="recibido-llamado-clase-falta">—</dd>
+                </div>
+                <div class="profile-fact-item">
+                    <dt>Fecha notificación</dt>
+                    <dd id="recibido-llamado-fecha" class="table-mono">—</dd>
+                </div>
+                <div class="profile-fact-item">
+                    <dt>Asunto</dt>
+                    <dd id="recibido-llamado-asunto">—</dd>
+                </div>
+            </dl>
+
+            <div class="corp-field">
+                <label for="recibido-pdf" class="corp-label">PDF firmado del recibido <span aria-hidden="true">*</span></label>
+                <input
+                    id="recibido-pdf"
+                    type="file"
+                    name="pdf_recibido"
+                    accept="application/pdf,.pdf"
+                    class="corp-input corp-input--file"
+                    required
+                >
+                <p class="corp-hint">Solo archivos PDF. Tamaño máximo permitido: 2 MB.</p>
+                <p id="recibido-pdf-error" class="corp-field-error">Selecciona el PDF firmado del recibido.</p>
+            </div>
+
+            <footer class="corp-dialog-footer">
+                <button type="button" class="corp-btn corp-btn--secondary" command="request-close" commandfor="modal-recibido-llamado" data-close-dialog>Cancelar</button>
+                <button type="submit" class="corp-btn corp-btn--primary">Confirmar recibido</button>
+            </footer>
+        </form>
+    </dialog>
+
     {{-- MODAL: DESACTIVAR LLAMADO --}}
     <dialog
         id="modal-eliminar-llamado"
@@ -1328,6 +1430,12 @@
                 const editDialog = document.getElementById('modal-editar-llamado');
                 const deleteDialog = document.getElementById('modal-eliminar-llamado');
                 const importDialog = document.getElementById('modal-importar-llamado');
+                const recibidoDialog = document.getElementById('modal-recibido-llamado');
+                const recibidoForm = document.getElementById('form-recibido-llamado');
+                const recibidoInput = document.getElementById('recibido-pdf');
+                const recibidoError = document.getElementById('recibido-pdf-error');
+                const recibidoTemplate = recibidoForm?.dataset.actionTemplate || '';
+                const recibidoDefaultError = recibidoError?.textContent || 'Selecciona el PDF firmado del recibido.';
                 const editForm = document.getElementById('form-editar-llamado');
                 const deleteForm = document.getElementById('form-eliminar-llamado');
                 const editTemplate = editForm?.dataset.actionTemplate || '';
@@ -1434,7 +1542,82 @@
                     });
                 };
 
+                const resetRecibidoValidation = () => {
+                    if (!recibidoInput) return;
+                    recibidoInput.setCustomValidity('');
+                    if (recibidoError) recibidoError.textContent = recibidoDefaultError;
+                };
+
+                const validateRecibidoFile = () => {
+                    if (!recibidoInput) return true;
+                    const file = recibidoInput.files && recibidoInput.files[0];
+                    let message = '';
+
+                    if (file) {
+                        const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+                        if (!isPdf) {
+                            message = 'El archivo debe ser un PDF.';
+                        } else if (file.size > 2 * 1024 * 1024) {
+                            message = 'El PDF no debe superar los 2 MB.';
+                        }
+                    }
+
+                    recibidoInput.setCustomValidity(message);
+                    if (recibidoError && message) recibidoError.textContent = message;
+                    return message === '';
+                };
+
+                const openRecibido = (button) => {
+                    if (!recibidoForm) return;
+                    const data = parseData(button);
+
+                    recibidoForm.action = recibidoTemplate.replace('__ID__', data.id || '');
+                    setText('recibido-llamado-trabajador', data.trabajador);
+                    setText('recibido-llamado-subtitle', data.documento ? `Documento ${data.documento}` : '—');
+                    setText('recibido-llamado-codigo', data.codigo);
+                    setText('recibido-llamado-clase-falta', data.clase_falta);
+                    setText('recibido-llamado-fecha', formatDate(data.fecha_notificacion));
+                    setText('recibido-llamado-asunto', data.asunto);
+
+                    const estadoLabels = {
+                        1: 'Importado masivamente',
+                        3: 'Pendiente recibido',
+                        4: 'Recibido confirmado',
+                        0: 'Desactivado',
+                    };
+                    setText('recibido-llamado-estado', estadoLabels[data.estado] || 'Pendiente recibido');
+
+                    const avatar = document.getElementById('recibido-llamado-avatar');
+                    if (avatar) {
+                        avatar.textContent =
+                            data.initials ||
+                            (data.trabajador ? String(data.trabajador).trim().charAt(0).toUpperCase() : 'L');
+                    }
+
+                    if (recibidoInput) recibidoInput.value = '';
+                    resetRecibidoValidation();
+                    openDialog(recibidoDialog);
+                    recibidoInput?.focus();
+                };
+
+                recibidoInput?.addEventListener('change', () => {
+                    validateRecibidoFile();
+                });
+
+                recibidoForm?.addEventListener('submit', (event) => {
+                    if (!validateRecibidoFile()) {
+                        event.preventDefault();
+                        recibidoInput?.reportValidity();
+                    }
+                });
+
                 document.addEventListener('click', (event) => {
+                    const recibidoButton = event.target.closest('[data-recibido-llamado]');
+                    if (recibidoButton) {
+                        openRecibido(recibidoButton);
+                        return;
+                    }
+
                     const viewButton = event.target.closest('[data-view-llamado]');
                     if (viewButton) {
                         currentViewData = parseData(viewButton);
