@@ -411,7 +411,7 @@ class LlamadoAtencionController extends Controller
 
         if ($request->hasFile('pdf_recibido')) {
             $pdf = $request->file('pdf_recibido');
-            $name = 'recibido_' . time() . '_' . $pdf->getOriginalName();
+            $name = 'recibido_' . time() . '_' . $pdf->getClientOriginalName();
             $pdf->move(public_path('storage/recibidos'), $name);
 
             $llamado->pdf_recibido = 'storage/recibidos/' . $name;

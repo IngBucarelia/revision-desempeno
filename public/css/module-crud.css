@@ -762,6 +762,18 @@
     transform: translateY(-1px);
 }
 
+.table-action-btn--recibido-view {
+    border: 1px solid rgba(5, 150, 105, 0.24);
+    background: rgba(209, 250, 229, 0.72);
+    color: #047857;
+}
+
+.table-action-btn--recibido-view:hover {
+    background: rgba(167, 243, 208, 0.92);
+    border-color: rgba(4, 120, 87, 0.42);
+    transform: translateY(-1px);
+}
+
 .table-action-btn--manage {
     border: 1px solid rgba(217, 119, 6, 0.26);
     background: rgba(254, 243, 199, 0.78);

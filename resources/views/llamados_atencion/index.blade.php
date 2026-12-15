@@ -62,19 +62,6 @@
                 <div class="module-hero-actions">
                     <button
                         type="button"
-                        class="module-hero-cta module-hero-cta--secondary"
-                        data-tab-target="tab-movimientos"
-                    >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M3 12a9 9 0 1 0 3-6.7" />
-                            <path d="M3 4v5h5" />
-                            <path d="M12 7v5l3 2" />
-                        </svg>
-                        <span>Ver movimientos</span>
-                    </button>
-
-                    <button
-                        type="button"
                         class="module-hero-cta"
                         command="show-modal"
                         commandfor="modal-crear-llamado"
@@ -353,6 +340,8 @@
                                                             'jefe' => $llamado->jefe,
                                                             'estado' => $estadoValor,
                                                             'pdf_evidencia' => $llamado->pdf_evidencia,
+                                                            'pdf_recibido' => $llamado->pdf_recibido,
+                                                            'pdf_recibido_url' => $llamado->pdf_recibido ? asset($llamado->pdf_recibido) : null,
                                                             'created_at' => optional($llamado->created_at)->format('Y-m-d H:i'),
                                                             'initials' => $initials,
                                                             'show_url' => route('llamados_atencion.detalle', $llamado->id),
@@ -419,6 +408,23 @@
                                                                             <path d="M12 3v12" />
                                                                         </svg>
                                                                     </button>
+                                                                @endif
+
+                                                                @if ($llamado->pdf_recibido)
+                                                                    <a
+                                                                        href="{{ asset($llamado->pdf_recibido) }}"
+                                                                        target="_blank"
+                                                                        rel="noopener"
+                                                                        class="table-action-btn table-action-btn--recibido-view"
+                                                                        aria-label="Ver recibido PDF del llamado de {{ $llamado->trabajador }}"
+                                                                        title="Ver recibido PDF"
+                                                                    >
+                                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+                                                                            <path d="M14 2v6h6" />
+                                                                            <path d="m9 15 2 2 4-4" />
+                                                                        </svg>
+                                                                    </a>
                                                                 @endif
 
                                                                 <button
@@ -1144,6 +1150,7 @@
 
         <footer class="corp-dialog-footer corp-dialog-footer--padded">
             <button type="button" class="corp-btn corp-btn--secondary" command="request-close" commandfor="modal-ver-llamado" data-close-dialog>Cerrar</button>
+            <a id="view-llamado-recibido-link" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary" hidden>Ver recibido</a>
             <a id="view-llamado-pdf-link" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary">Imprimir PDF</a>
             <button type="button" class="corp-btn corp-btn--primary" data-view-edit>Editar datos</button>
         </footer>
@@ -1514,6 +1521,17 @@
 
                     const pdfLink = document.getElementById('view-llamado-pdf-link');
                     if (pdfLink) pdfLink.href = data.pdf_url || '#';
+
+                    const recibidoLink = document.getElementById('view-llamado-recibido-link');
+                    if (recibidoLink) {
+                        if (data.pdf_recibido_url) {
+                            recibidoLink.href = data.pdf_recibido_url;
+                            recibidoLink.hidden = false;
+                        } else {
+                            recibidoLink.href = '#';
+                            recibidoLink.hidden = true;
+                        }
+                    }
                 };
 
                 const fillEdit = (data) => {

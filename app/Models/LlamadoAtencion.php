@@ -14,7 +14,7 @@ class LlamadoAtencion extends Model {
         'codigo', 'documento', 'trabajador', 'clase_falta', 'labor',
         'fecha_notificacion', 'fecha_falta', 'asunto', 'descripcion_falta',
         'observaciones','documento_notificacion','nombre_notificacion', 'firma_notificacion', 'cargo',
-        'usuario_id','pdf_evidencia','jefe','estado'
+        'usuario_id','pdf_evidencia','pdf_recibido','jefe','estado'
     ];
 
     public function jefeUsuario()

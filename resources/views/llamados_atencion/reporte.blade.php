@@ -266,6 +266,23 @@
                                                         </svg>
                                                     </button>
 
+                                                    @if ($reg->pdf_recibido)
+                                                        <a
+                                                            href="{{ asset($reg->pdf_recibido) }}"
+                                                            target="_blank"
+                                                            rel="noopener"
+                                                            class="table-action-btn table-action-btn--recibido-view"
+                                                            aria-label="Ver recibido PDF del llamado de {{ $reg->trabajador }}"
+                                                            title="Ver recibido PDF"
+                                                        >
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+                                                                <path d="M14 2v6h6" />
+                                                                <path d="m9 15 2 2 4-4" />
+                                                            </svg>
+                                                        </a>
+                                                    @endif
+
                                                     <a
                                                         href="{{ route('llamado.imprimir', $reg->id) }}"
                                                         target="_blank"
