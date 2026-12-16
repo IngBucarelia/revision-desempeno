@@ -49,7 +49,9 @@ class RevisionDesempenoController extends Controller
 
         $allowedStages = array_keys(array_filter($stageAccess));
 
-        $scope = RevisionDesempeno::query()->where('status', '!=', 0);
+        $scope = RevisionDesempeno::query()
+            ->with(['empleado', 'otrosisActivos'])
+            ->where('status', '!=', 0);
 
         if (! $canSeeAll) {
             $scope->where(function ($query) use ($roleId, $userId) {
@@ -219,7 +221,7 @@ class RevisionDesempenoController extends Controller
             : collect();
 
         $payloads = $revisiones->getCollection()->mapWithKeys(
-            fn ($revision) => [$revision->id => $this->revisionPayload($revision, $responsables)]
+            fn ($revision) => [$revision->id => $this->revisionPayload($revision, $responsables, $canCreate)]
         );
 
         $autoOpenStage = (string) old('_modal_stage', '');
@@ -236,11 +238,13 @@ class RevisionDesempenoController extends Controller
         };
 
         if ($puedeEditarAuto && $autoOpenId) {
-            $revisionPendiente = RevisionDesempeno::find($autoOpenId);
+            $revisionPendiente = RevisionDesempeno::query()
+                ->with(['empleado', 'otrosisActivos'])
+                ->find($autoOpenId);
 
             if ($revisionPendiente && $revisionPendiente->etapaActual() === $autoOpenStage) {
                 $autoOpenRecord = array_merge(
-                    $this->revisionPayload($revisionPendiente, $responsables),
+                    $this->revisionPayload($revisionPendiente, $responsables, $canCreate),
                     ['can_edit' => true]
                 );
                 $autoOpenOld = old();
@@ -249,6 +253,31 @@ class RevisionDesempenoController extends Controller
             }
         } else {
             $autoOpenStage = '';
+        }
+
+        $autoOpenOtrosiId = (int) (
+            old('revision_desempeno_id')
+            ?: $request->input('generar_otrosi')
+        );
+        $autoOpenOtrosiRecord = null;
+
+        if ($canCreate && $autoOpenOtrosiId) {
+            $revisionParaOtrosi = RevisionDesempeno::query()
+                ->with(['empleado', 'otrosisActivos'])
+                ->where('status', '!=', 0)
+                ->find($autoOpenOtrosiId);
+
+            if (
+                $revisionParaOtrosi
+                && $revisionParaOtrosi->puedeGenerarOtrosi()
+                && ! $revisionParaOtrosi->otroSiActivo()
+            ) {
+                $autoOpenOtrosiRecord = $this->revisionPayload(
+                    $revisionParaOtrosi,
+                    $responsables,
+                    true
+                );
+            }
         }
 
         // Movimientos de revisión (pestaña propia dentro de la bandeja).
@@ -330,6 +359,7 @@ class RevisionDesempenoController extends Controller
             'autoOpenStage',
             'autoOpenRecord',
             'autoOpenOld',
+            'autoOpenOtrosiRecord',
             'activeTab',
             'movimientos',
             'movAcciones',
@@ -344,7 +374,11 @@ class RevisionDesempenoController extends Controller
     /**
      * Datos normalizados de una revisión para los modales de ver y editar.
      */
-    private function revisionPayload(RevisionDesempeno $revision, $responsables = null): array
+    private function revisionPayload(
+        RevisionDesempeno $revision,
+        $responsables = null,
+        bool $canCreateOtrosi = false
+    ): array
     {
         $formatearFecha = function ($valor, string $formato = 'Y-m-d') {
             if (empty($valor)) {
@@ -378,6 +412,10 @@ class RevisionDesempenoController extends Controller
             ->implode('') ?: 'R';
 
         $cedula = (string) $revision->cedula;
+        $empleado = $revision->relationLoaded('empleado')
+            ? $revision->empleado
+            : $revision->empleado()->first();
+        $otrosi = $revision->otroSiActivo();
 
         $links = [
             'faltas' => $revision->faltas_disciplinarias
@@ -397,6 +435,17 @@ class RevisionDesempenoController extends Controller
                 : null,
             'print' => route('revision.imprimir', $revision->id),
         ];
+
+        $otrosiVinculado = $otrosi
+            ? [
+                'id' => $otrosi->id,
+                'periodo' => $otrosi->periodo,
+                'numero_prorrogas' => $otrosi->numero_prorrogas,
+                'fecha_renovacion' => $formatearFecha($otrosi->fecha_renovacion),
+                'view_url' => route('otrosis.show', $otrosi->id),
+                'pdf_url' => route('otrosis.imprimir', $otrosi->id),
+            ]
+            : null;
 
         $etapaClass = match ($etapa) {
             RevisionDesempeno::ESTADO_GH => 'table-pill--sky',
@@ -468,6 +517,22 @@ class RevisionDesempenoController extends Controller
             'fecha_aprobacion' => $formatearFecha($revision->fecha_aprobacion),
             'created_at' => $formatearFecha($revision->created_at, 'Y-m-d H:i:s'),
             'updated_at' => $formatearFecha($revision->updated_at, 'Y-m-d H:i:s'),
+            'otrosi' => $otrosiVinculado,
+            'otrosi_defaults' => [
+                'revision_desempeno_id' => $revision->id,
+                'empleado_id' => $empleado?->id,
+                'empleado_nombre' => $empleado?->nombre ?? $revision->nombre_trabajador,
+                'empleado_documento' => $empleado?->codigo ?? $revision->cedula,
+                'periodo' => 'Tres (03) meses',
+                'fecha_renovacion' => $formatearFecha(
+                    $revision->fecha_vencimiento ?: $empleado?->fecha_terminacion
+                ),
+                'numero_prorrogas' => max(1, ((int) $revision->prorrogas) + 1),
+            ],
+            'can_generate_otrosi' => $canCreateOtrosi
+                && $revision->puedeGenerarOtrosi()
+                && ! $otrosi
+                && (bool) $empleado,
             'links' => $links,
             'can_edit' => false,
         ];
@@ -1388,10 +1453,24 @@ public function editGH($id)
 
         public function generarOtrosi($id)
         {
-            $revision = RevisionDesempeno::findOrFail($id);
-            $empleado = Empleado::where('codigo', $revision->codigo)->first();
+            $this->autorizarCreacion();
 
-            return view('revision_desempeno.otrosi', compact('revision', 'empleado'));
+            $revision = RevisionDesempeno::query()
+                ->with(['empleado', 'otrosisActivos'])
+                ->where('status', '!=', 0)
+                ->findOrFail($id);
+
+            abort_unless($revision->puedeGenerarOtrosi(), 403);
+
+            if ($otrosi = $revision->otroSiActivo()) {
+                return redirect()->route('otrosis.show', $otrosi->id);
+            }
+
+            return redirect()->route('revision_desempeno.index', [
+                'vista' => 'terminadas',
+                'cumple' => 'si',
+                'generar_otrosi' => $revision->id,
+            ]);
         }
 
         // nenviar mail con recordatorio de revision desempeño 

@@ -59,6 +59,36 @@
                 </dl>
             </article>
 
+            <article id="view-revision-otrosi-card" class="profile-group-card" hidden>
+                <h3 class="profile-group-title">Otro sí vinculado</h3>
+                <dl class="profile-dl">
+                    <div class="profile-fact-item">
+                        <dt>ID otro sí</dt>
+                        <dd id="view-revision-otrosi-id" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Periodo</dt>
+                        <dd id="view-revision-otrosi-periodo">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Prórroga</dt>
+                        <dd id="view-revision-otrosi-prorroga">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
+                        <dt>Fecha renovación</dt>
+                        <dd id="view-revision-otrosi-fecha" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item" style="grid-column: 1 / -1;">
+                        <dt>Documento</dt>
+                        <dd>
+                            <a id="view-revision-otrosi-card-link" href="#" target="_blank" rel="noopener" class="table-doc-link">
+                                Abrir otro sí vinculado
+                            </a>
+                        </dd>
+                    </div>
+                </dl>
+            </article>
+
             <article class="profile-group-card">
                 <h3 class="profile-group-title">Historial disciplinario</h3>
                 <dl class="profile-dl">
@@ -279,6 +309,10 @@
     <footer class="corp-dialog-footer corp-dialog-footer--padded">
         <button type="button" class="corp-btn corp-btn--secondary" command="request-close" commandfor="modal-ver-revision" data-close-dialog>Cerrar</button>
         <a id="view-revision-print" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary" hidden>Imprimir PDF</a>
+        <a id="view-revision-otrosi" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary" hidden>Ver otro sí vinculado</a>
+        <button id="view-revision-generate-otrosi" type="button" class="corp-btn corp-btn--primary" data-create-otrosi-from-view hidden>
+            Generar nuevo otro sí
+        </button>
         <button id="view-revision-edit" type="button" class="corp-btn corp-btn--primary" data-view-edit-revision hidden>Editar datos</button>
     </footer>
 </dialog>

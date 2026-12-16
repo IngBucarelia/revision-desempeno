@@ -282,6 +282,13 @@
                                                             'fecha_renovacion' => $otrosi->fecha_renovacion,
                                                             'periodo' => $otrosi->periodo,
                                                             'numero_prorrogas' => $otrosi->numero_prorrogas,
+                                                            'revision_id' => $otrosi->revision_desempeno_id,
+                                                            'revision_url' => $otrosi->revisionDesempeno
+                                                                ? route('revision_desempeno.index', [
+                                                                    'vista' => 'terminadas',
+                                                                    'search' => $otrosi->revision_desempeno_id,
+                                                                ])
+                                                                : null,
                                                             'created_at' => optional($otrosi->created_at)->format('Y-m-d H:i'),
                                                             'initials' => $initials,
                                                             'show_url' => route('otrosis.show', $otrosi->id),
@@ -813,6 +820,12 @@
                             <dt>Número de prórroga</dt>
                             <dd id="view-otrosi-prorroga">—</dd>
                         </div>
+                        <div id="view-otrosi-revision-row" class="profile-fact-item" hidden>
+                            <dt>Revisión de origen</dt>
+                            <dd>
+                                <a id="view-otrosi-revision-link" href="#" class="table-doc-link">—</a>
+                            </dd>
+                        </div>
                     </dl>
                 </article>
 
@@ -974,6 +987,14 @@
                     setText('view-otrosi-prorroga', data.numero_prorrogas ? `#${data.numero_prorrogas}` : '—');
                     setText('view-otrosi-renovacion', formatDate(data.fecha_renovacion));
                     setText('view-otrosi-registrado', formatDateTime(data.created_at));
+
+                    const revisionRow = document.getElementById('view-otrosi-revision-row');
+                    const revisionLink = document.getElementById('view-otrosi-revision-link');
+                    if (revisionRow) revisionRow.hidden = !data.revision_url;
+                    if (revisionLink) {
+                        revisionLink.href = data.revision_url || '#';
+                        revisionLink.textContent = data.revision_id ? `Revisión #${data.revision_id}` : '—';
+                    }
 
                     const avatar = document.getElementById('view-otrosi-avatar');
                     if (avatar) avatar.textContent = data.initials || 'O';

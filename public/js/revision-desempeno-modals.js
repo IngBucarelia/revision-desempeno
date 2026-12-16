@@ -58,6 +58,13 @@
         field.value = value === null || value === undefined ? '' : String(value);
     };
 
+    const setElementValue = (id, value) => {
+        const element = document.getElementById(id);
+        if (element) {
+            element.value = value === null || value === undefined ? '' : String(value);
+        }
+    };
+
     const formatDate = (value) => {
         if (!value) {
             return '—';
@@ -274,6 +281,40 @@
         setText('view-revision-creado', formatDateTime(data.created_at));
         setText('view-revision-actualizado', formatDateTime(data.updated_at));
 
+        const otrosi = data.otrosi || null;
+        const otrosiCard = document.getElementById('view-revision-otrosi-card');
+        const otrosiFooterLink = document.getElementById('view-revision-otrosi');
+        const otrosiCardLink = document.getElementById('view-revision-otrosi-card-link');
+        const generateOtrosiButton = document.getElementById('view-revision-generate-otrosi');
+
+        if (otrosiCard) {
+            otrosiCard.hidden = !otrosi;
+        }
+        setText('view-revision-otrosi-id', otrosi?.id);
+        setText('view-revision-otrosi-periodo', otrosi?.periodo);
+        setText(
+            'view-revision-otrosi-prorroga',
+            otrosi?.numero_prorrogas ? `#${otrosi.numero_prorrogas}` : null
+        );
+        setText('view-revision-otrosi-fecha', formatDate(otrosi?.fecha_renovacion));
+
+        [otrosiFooterLink, otrosiCardLink].forEach((link) => {
+            if (!link) {
+                return;
+            }
+            if (otrosi?.view_url) {
+                link.href = otrosi.view_url;
+                link.hidden = false;
+            } else {
+                link.removeAttribute('href');
+                link.hidden = true;
+            }
+        });
+
+        if (generateOtrosiButton) {
+            generateOtrosiButton.hidden = !data.can_generate_otrosi;
+        }
+
         applyLinks(document.getElementById('modal-ver-revision'), data.links || {});
 
         const printLink = document.getElementById('view-revision-print');
@@ -286,6 +327,37 @@
                 printLink.hidden = true;
             }
         }
+    };
+
+    const fillOtrosi = (data) => {
+        const defaults = data?.otrosi_defaults;
+        const dialog = document.getElementById('modal-generar-otrosi');
+        const form = document.getElementById('form-generar-otrosi');
+
+        if (!defaults || !dialog || !form) {
+            return;
+        }
+
+        dialog.querySelectorAll('.corp-dialog-server-errors').forEach((element) => {
+            element.hidden = true;
+        });
+
+        setField(form, 'revision_desempeno_id', defaults.revision_desempeno_id);
+        setField(form, 'empleado_id', defaults.empleado_id);
+        setField(form, 'periodo', defaults.periodo);
+        setField(form, 'fecha_renovacion', defaults.fecha_renovacion);
+        setField(form, 'numero_prorrogas', defaults.numero_prorrogas);
+        setElementValue('generar-otrosi-empleado', defaults.empleado_nombre);
+        setElementValue('generar-otrosi-documento', defaults.empleado_documento);
+
+        setText(
+            'generar-otrosi-revision',
+            `Este documento quedará vinculado a la revisión #${defaults.revision_desempeno_id || '—'}.`,
+            'Este documento quedará vinculado a la revisión seleccionada.'
+        );
+
+        openDialog(dialog);
+        document.getElementById('generar-otrosi-periodo')?.focus();
     };
 
     const applyOldValues = (form, oldValues) => {
@@ -502,6 +574,12 @@
     let currentEditStage = '';
 
     document.addEventListener('click', (event) => {
+        const createOtrosiButton = event.target.closest('[data-create-otrosi]');
+        if (createOtrosiButton) {
+            fillOtrosi(parseRecord(createOtrosiButton));
+            return;
+        }
+
         const viewButton = event.target.closest('[data-view-revision]');
         if (viewButton) {
             currentViewRecord = parseRecord(viewButton);
@@ -518,6 +596,13 @@
         if (editFromView && currentViewRecord && currentEditStage) {
             viewDialog?.close();
             fillEdit(currentEditStage, currentViewRecord);
+            return;
+        }
+
+        const createOtrosiFromView = event.target.closest('[data-create-otrosi-from-view]');
+        if (createOtrosiFromView && currentViewRecord?.can_generate_otrosi) {
+            viewDialog?.close();
+            fillOtrosi(currentViewRecord);
             return;
         }
 

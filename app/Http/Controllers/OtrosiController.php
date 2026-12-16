@@ -6,6 +6,7 @@ use App\Models\Empleado;
 use App\Models\MovimientoOtrosi;
 use App\Models\Otrosi;
 use App\Models\Prorroga;
+use App\Models\RevisionDesempeno;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class OtrosiController extends Controller
         $anio = trim((string) $request->input('anio', ''));
 
         $otrosis = Otrosi::query()
-            ->with('empleado')
+            ->with(['empleado', 'revisionDesempeno'])
             ->where('activo', 1)
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
@@ -164,6 +165,7 @@ class OtrosiController extends Controller
             'create',
             [
                 'empleado_id' => ['required', 'integer', 'exists:empleados,id'],
+                'revision_desempeno_id' => ['nullable', 'integer', 'exists:revision_desempenos,id'],
                 'periodo' => ['required', 'string', 'max:255'],
                 'fecha_renovacion' => ['required', 'date'],
                 'numero_prorrogas' => ['required', 'integer', 'min:1'],
@@ -172,9 +174,60 @@ class OtrosiController extends Controller
         );
 
         $empleado = Empleado::findOrFail($validated['empleado_id']);
+        $revision = null;
+
+        if (! empty($validated['revision_desempeno_id'])) {
+            abort_unless(in_array((int) (Auth::user()->role_id ?? 0), [1, 2, 12], true), 403);
+
+            $revision = RevisionDesempeno::query()
+                ->with(['empleado', 'otrosisActivos'])
+                ->where('status', '!=', 0)
+                ->find($validated['revision_desempeno_id']);
+
+            if (! $revision) {
+                return redirect()
+                    ->back()
+                    ->withErrors(
+                        ['revision_desempeno_id' => 'La revisión seleccionada no está disponible.'],
+                        'create'
+                    )
+                    ->withInput();
+            }
+
+            if (! $revision->puedeGenerarOtrosi()) {
+                return redirect()
+                    ->back()
+                    ->withErrors(
+                        ['revision_desempeno_id' => 'Solo se puede generar un otro sí desde una revisión terminada que sí cumpla.'],
+                        'create'
+                    )
+                    ->withInput();
+            }
+
+            if ($revision->otroSiActivo()) {
+                return redirect()
+                    ->back()
+                    ->withErrors(
+                        ['revision_desempeno_id' => 'Esta revisión ya tiene un otro sí activo vinculado.'],
+                        'create'
+                    )
+                    ->withInput();
+            }
+
+            if ((string) $empleado->codigo !== (string) $revision->cedula) {
+                return redirect()
+                    ->back()
+                    ->withErrors(
+                        ['empleado_id' => 'El empleado seleccionado no coincide con la revisión de desempeño.'],
+                        'create'
+                    )
+                    ->withInput();
+            }
+        }
 
         $otrosi = Otrosi::create([
             'empleado_id' => $empleado->id,
+            'revision_desempeno_id' => $revision?->id,
             'codigo_trabajador' => $empleado->codigo,
             'fecha_renovacion' => $validated['fecha_renovacion'],
             'periodo' => $validated['periodo'],
@@ -182,6 +235,16 @@ class OtrosiController extends Controller
         ]);
 
         $this->registrarMovimiento($otrosi, 'Creación');
+
+        if ($revision) {
+            return redirect()
+                ->route('revision_desempeno.index', [
+                    'vista' => 'terminadas',
+                    'cumple' => 'si',
+                    'search' => $revision->id,
+                ])
+                ->with('success', "Otro sí #{$otrosi->id} generado y vinculado a la revisión #{$revision->id}.");
+        }
 
         return redirect()
             ->route('otrosis.index')
@@ -318,6 +381,8 @@ class OtrosiController extends Controller
             'empleado_id.exists' => 'El empleado seleccionado no está registrado.',
             'periodo.required' => 'Escribe el periodo de renovación.',
             'periodo.max' => 'El periodo no puede superar los 255 caracteres.',
+            'revision_desempeno_id.integer' => 'La revisión seleccionada no es válida.',
+            'revision_desempeno_id.exists' => 'La revisión seleccionada no existe.',
             'fecha_renovacion.required' => 'Selecciona la fecha de renovación.',
             'fecha_renovacion.date' => 'La fecha de renovación no es válida.',
             'numero_prorrogas.required' => 'Indica el número de prórrogas.',

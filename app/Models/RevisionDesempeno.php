@@ -92,6 +92,38 @@ class RevisionDesempeno extends Model
         return $this->belongsTo(Empleado::class, 'aprobado_por');
     }
 
+    public function empleado()
+    {
+        return $this->belongsTo(Empleado::class, 'cedula', 'codigo');
+    }
+
+    public function otrosis()
+    {
+        return $this->hasMany(Otrosi::class, 'revision_desempeno_id');
+    }
+
+    public function otrosisActivos()
+    {
+        return $this->hasMany(Otrosi::class, 'revision_desempeno_id')
+            ->where('activo', true)
+            ->orderByDesc('id');
+    }
+
+    public function otroSiActivo(): ?Otrosi
+    {
+        if ($this->relationLoaded('otrosisActivos')) {
+            return $this->otrosisActivos->first();
+        }
+
+        return $this->otrosisActivos()->first();
+    }
+
+    public function puedeGenerarOtrosi(): bool
+    {
+        return $this->etapaActual() === self::ESTADO_TERMINADO
+            && $this->gerenciaCumpleNormalizado() === 'si';
+    }
+
     /**
      * Convierte los estados históricos al flujo canónico:
      * gh -> jefe -> sst -> gerencia -> terminado.

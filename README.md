@@ -112,7 +112,7 @@ Creación (estado: gh)
 [4. Gerencia]        ──► Define autorización final (`gerencia_cumple`: `si` / `no`), firma y cierra.
    │
    ▼ (estado: terminado)
-[Bandeja única]      ──► Clasificación en "Sí cumple" / "No cumple", PDF individual/múltiple por rango de fechas y enlace a Otrosí.
+[Bandeja única]      ──► Clasificación en "Sí cumple" / "No cumple", PDF individual/múltiple por rango de fechas y modal para generar/vincular un Otro sí cuando la revisión sí cumple.
 ```
 
 > **Compatibilidad:** los estados históricos `diligenciado_gh` y `diligenciado_sst` se leen como `jefe` y `gerencia`, respectivamente. El resultado `gerencia_cumple` se unifica internamente en `si` / `no` y `null` (pendiente).
@@ -152,7 +152,7 @@ Incluye además búsqueda por filtros y generación de PDF individual o múltipl
 
 - **Empleados (`EmpleadoController`, `DetalleEmpleadoController`):** CRUD, perfil consolidado (`/mi-perfil`), listado por rol y ficha extendida (`detalle_empleados`: pensión, EPS, cesantías, caja, ARL, banco, cuenta y dotación).
 - **Prórrogas (`ProrrogaController`):** Control de preavisos y vencimientos con código consecutivo (`PRR-0001`, etc.).
-- **Otrosí (`OtrosiController`):** Renovaciones vinculadas al trabajador/revisión, verificación por cédula, PDF e historial (`movimientos_otrosi`).
+- **Otrosí (`OtrosiController`):** Renovaciones vinculadas al trabajador/revisión, generación desde revisiones terminadas que sí cumplen, consulta del origen en ambas bandejas, verificación por cédula, PDF e historial (`movimientos_otrosi`).
 - **Novedades de Contrato (`NovedadContratoController`):** Registro de novedades tipo `D` (Desvinculación), `R` (Renovación) y `C` (Cambio de contrato), validación previa, PDF y auditoría (`movimientos_novedades`).
 - **Inasistencias y Suspensiones (`InasistenciasController`, `SuspensionesController`):** Control de ausencias y suspensiones por cédula y código de falta.
 
