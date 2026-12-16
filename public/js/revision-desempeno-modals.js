@@ -284,6 +284,7 @@
         const otrosi = data.otrosi || null;
         const otrosiCard = document.getElementById('view-revision-otrosi-card');
         const otrosiFooterLink = document.getElementById('view-revision-otrosi');
+        const otrosiPdfLink = document.getElementById('view-revision-otrosi-pdf');
         const otrosiCardLink = document.getElementById('view-revision-otrosi-card-link');
         const generateOtrosiButton = document.getElementById('view-revision-generate-otrosi');
 
@@ -310,6 +311,16 @@
                 link.hidden = true;
             }
         });
+
+        if (otrosiPdfLink) {
+            if (otrosi?.pdf_url) {
+                otrosiPdfLink.href = otrosi.pdf_url;
+                otrosiPdfLink.hidden = false;
+            } else {
+                otrosiPdfLink.removeAttribute('href');
+                otrosiPdfLink.hidden = true;
+            }
+        }
 
         if (generateOtrosiButton) {
             generateOtrosiButton.hidden = !data.can_generate_otrosi;

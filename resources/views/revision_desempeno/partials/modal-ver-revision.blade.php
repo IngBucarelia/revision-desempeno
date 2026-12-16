@@ -310,6 +310,7 @@
         <button type="button" class="corp-btn corp-btn--secondary" command="request-close" commandfor="modal-ver-revision" data-close-dialog>Cerrar</button>
         <a id="view-revision-print" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary" hidden>Imprimir PDF</a>
         <a id="view-revision-otrosi" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary" hidden>Ver otro sí vinculado</a>
+        <a id="view-revision-otrosi-pdf" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary" hidden>Imprimir otro sí</a>
         <button id="view-revision-generate-otrosi" type="button" class="corp-btn corp-btn--primary" data-create-otrosi-from-view hidden>
             Generar nuevo otro sí
         </button>

@@ -97,24 +97,6 @@
             .revision-etapa-cell {
                 white-space: nowrap;
             }
-            .table-actions-group--revision {
-                flex-wrap: wrap;
-                max-width: 330px;
-            }
-            .revision-otrosi-action {
-                width: auto;
-                min-height: 38px;
-                height: auto;
-                gap: 0.4rem;
-                padding: 0.5rem 0.7rem;
-                text-decoration: none;
-                white-space: nowrap;
-            }
-            .revision-otrosi-action span {
-                font-size: 0.72rem;
-                font-weight: 750;
-                line-height: 1.1;
-            }
             .reminder-progress-body {
                 align-items: center;
                 text-align: center;
@@ -528,7 +510,7 @@
                                         </td>
 
                                         <td class="table-actions-cell">
-                                            <div class="table-actions-group table-actions-group--revision">
+                                            <div class="table-actions-group">
                                                 <button
                                                     type="button"
                                                     class="table-action-btn table-action-btn--view"
@@ -581,8 +563,8 @@
                                                         href="{{ $payload['otrosi']['view_url'] }}"
                                                         target="_blank"
                                                         rel="noopener"
-                                                        class="table-action-btn table-action-btn--view revision-otrosi-action"
-                                                        title="Ver otro sí vinculado"
+                                                        class="table-action-btn table-action-btn--view"
+                                                        title="Ver otro sí #{{ $payload['otrosi']['id'] }}"
                                                         aria-label="Ver otro sí vinculado a la revisión {{ $revision->id }}"
                                                     >
                                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -590,12 +572,26 @@
                                                             <path d="M14 2v6h6" />
                                                             <path d="M8 13h8M8 17h5" />
                                                         </svg>
-                                                        <span>Ver otro sí #{{ $payload['otrosi']['id'] }}</span>
+                                                    </a>
+
+                                                    <a
+                                                        href="{{ $payload['otrosi']['pdf_url'] }}"
+                                                        target="_blank"
+                                                        rel="noopener"
+                                                        class="table-action-btn table-action-btn--print"
+                                                        title="Imprimir otro sí #{{ $payload['otrosi']['id'] }}"
+                                                        aria-label="Imprimir otro sí vinculado a la revisión {{ $revision->id }}"
+                                                    >
+                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <path d="M6 9V2h12v7" />
+                                                            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                                                            <rect x="6" y="14" width="12" height="8" rx="1" />
+                                                        </svg>
                                                     </a>
                                                 @elseif (! empty($payload['can_generate_otrosi']))
                                                     <button
                                                         type="button"
-                                                        class="table-action-btn table-action-btn--manage revision-otrosi-action"
+                                                        class="table-action-btn table-action-btn--manage"
                                                         title="Generar nuevo otro sí"
                                                         aria-label="Generar nuevo otro sí para {{ $revision->nombre_trabajador }}"
                                                         data-create-otrosi
@@ -605,7 +601,6 @@
                                                             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
                                                             <path d="M14 2v6h6M12 11v6M9 14h6" />
                                                         </svg>
-                                                        <span>Generar nuevo otro sí</span>
                                                     </button>
                                                 @endif
                                             </div>
