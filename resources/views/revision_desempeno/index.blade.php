@@ -6,6 +6,7 @@
     $canReports = in_array($roleId, [1, 2, 12], true);
     $canMovements = in_array($roleId, [1, 2, 12], true);
     $canReminders = in_array($roleId, [1, 2], true);
+    $canReturnStage = $roleId === 1;
 
     $puedeEditarPorEtapa = [
         'gh' => in_array($roleId, [1, 2, 12], true),
@@ -543,6 +544,22 @@
                                                     </button>
                                                 @endif
 
+                                                @if ($canReturnStage && $etapaKey !== \App\Models\RevisionDesempeno::ESTADO_GH)
+                                                    <button
+                                                        type="button"
+                                                        class="table-action-btn table-action-btn--manage"
+                                                        title="Devolver a una etapa anterior"
+                                                        aria-label="Devolver a una etapa anterior la revisión de {{ $revision->nombre_trabajador }}"
+                                                        data-return-revision
+                                                        data-record='@json($payload)'
+                                                    >
+                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <path d="M9 14 4 9l5-5" />
+                                                            <path d="M4 9h11a5 5 0 0 1 5 5v4" />
+                                                        </svg>
+                                                    </button>
+                                                @endif
+
                                                 <a
                                                     href="{{ route('revision.imprimir', $revision->id) }}"
                                                     target="_blank"
@@ -877,6 +894,9 @@
     @include('revision_desempeno.partials.modal-editar-jefe')
     @include('revision_desempeno.partials.modal-editar-sst')
     @include('revision_desempeno.partials.modal-editar-gerencia')
+    @if ($canReturnStage)
+        @include('revision_desempeno.partials.modal-devolver-etapa')
+    @endif
 
     @php
         $revisionModalConfig = [

@@ -408,6 +408,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('revision_desempeno/gerencia/{id}/edit', [RevisionDesempenoController::class, 'editGerencia'])->name('revision_desempeno.edit.gerencia');
     Route::put('revision_desempeno/gerencia/{id}', [RevisionDesempenoController::class, 'updateGerencia'])->name('revision_desempeno.update.gerencia');
 
+    Route::patch('revision_desempeno/{revision}/devolver-etapa', [RevisionDesempenoController::class, 'devolverEtapa'])->name('revision_desempeno.devolver_etapa');
+
     Route::get('revision_desempeno/detalle/{id}', [RevisionDesempenoController::class, 'detalleRevision'])->name('revision_desempeno.detalle');
 
 

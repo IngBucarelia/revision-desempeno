@@ -21,6 +21,14 @@
         sst: { dialogId: 'modal-editar-sst', formId: 'form-editar-sst', prefix: 'sst' },
         gerencia: { dialogId: 'modal-editar-gerencia', formId: 'form-editar-gerencia', prefix: 'gcia' },
     };
+    const returnStageLabels = {
+        gh: 'Gestión Humana',
+        jefe: 'Jefatura',
+        sst: 'SST',
+        gerencia: 'Gerencia',
+        terminado: 'Terminada',
+    };
+    const stageOrder = ['gh', 'jefe', 'sst', 'gerencia', 'terminado'];
 
     const openDialog = (dialog) => {
         if (!dialog) {
@@ -371,6 +379,40 @@
         document.getElementById('generar-otrosi-periodo')?.focus();
     };
 
+    const fillReturnStage = (data) => {
+        const dialog = document.getElementById('modal-devolver-revision');
+        const form = document.getElementById('form-devolver-revision');
+        const select = document.getElementById('devolver-revision-etapa');
+        const currentIndex = stageOrder.indexOf(data?.etapa);
+
+        if (!dialog || !form || !select || !data?.return_url || currentIndex <= 0) {
+            return;
+        }
+
+        form.action = data.return_url;
+        setField(form, 'revision_id', data.id);
+        setText(
+            'devolver-revision-resumen',
+            `Revisión #${data.id || '—'} · ${data.nombre_trabajador || 'Empleado sin nombre'}`
+        );
+        setText(
+            'devolver-revision-etapa-actual',
+            `Etapa actual: ${returnStageLabels[data.etapa] || data.etapa}`
+        );
+
+        select.replaceChildren();
+        stageOrder.slice(0, currentIndex).forEach((stage) => {
+            const option = document.createElement('option');
+            option.value = stage;
+            option.textContent = returnStageLabels[stage] || stage;
+            select.appendChild(option);
+        });
+        select.value = stageOrder[currentIndex - 1];
+
+        openDialog(dialog);
+        select.focus();
+    };
+
     const applyOldValues = (form, oldValues) => {
         if (!form || !oldValues) {
             return;
@@ -588,6 +630,12 @@
         const createOtrosiButton = event.target.closest('[data-create-otrosi]');
         if (createOtrosiButton) {
             fillOtrosi(parseRecord(createOtrosiButton));
+            return;
+        }
+
+        const returnButton = event.target.closest('[data-return-revision]');
+        if (returnButton) {
+            fillReturnStage(parseRecord(returnButton));
             return;
         }
 

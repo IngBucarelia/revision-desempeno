@@ -128,15 +128,7 @@ class RevisionDesempenoController extends Controller
         $query = clone $scope;
 
         if ($vista === 'pendientes') {
-            $query->where(function ($pendientes) {
-                $pendientes->where(function ($estado) {
-                    $estado->whereNull('estado')
-                        ->orWhere('estado', '!=', RevisionDesempeno::ESTADO_TERMINADO);
-                })->where(function ($cumpleQuery) {
-                    $cumpleQuery->whereNull('gerencia_cumple')
-                        ->orWhereNotIn('gerencia_cumple', ['Si', 'si', 'No', 'no']);
-                });
-            });
+            $this->applyPendienteCondition($query);
         } elseif ($vista === 'terminadas') {
             $this->applyEtapaCondition($query, RevisionDesempeno::ESTADO_TERMINADO);
         }
@@ -518,6 +510,7 @@ class RevisionDesempenoController extends Controller
             'created_at' => $formatearFecha($revision->created_at, 'Y-m-d H:i:s'),
             'updated_at' => $formatearFecha($revision->updated_at, 'Y-m-d H:i:s'),
             'otrosi' => $otrosiVinculado,
+            'return_url' => route('revision_desempeno.devolver_etapa', $revision->id),
             'otrosi_defaults' => [
                 'revision_desempeno_id' => $revision->id,
                 'empleado_id' => $empleado?->id,
@@ -538,62 +531,230 @@ class RevisionDesempenoController extends Controller
         ];
     }
 
+    private function applyPendienteCondition($query): void
+    {
+        $query->whereRaw(
+            "LOWER(TRIM(COALESCE(estado, ''))) <> ?",
+            [RevisionDesempeno::ESTADO_TERMINADO]
+        )->where(function ($cumple) {
+            $cumple->whereNull('gerencia_cumple')
+                ->orWhereNotIn('gerencia_cumple', ['Si', 'si', 'Sí', 'sí', 'No', 'no']);
+        });
+    }
+
     private function applyEtapaCondition($query, string $etapa): void
     {
         switch ($etapa) {
             case RevisionDesempeno::ESTADO_GH:
-                $query->where(function ($estado) {
-                    $estado->whereIn('estado', [RevisionDesempeno::ESTADO_GH, ''])
-                        ->orWhereNull('estado');
-                })->whereNull('gh_firma');
+                $this->applyPendienteCondition($query);
+                $query->whereRaw(
+                    "LOWER(TRIM(COALESCE(estado, ''))) NOT IN (?, ?, ?, ?, ?, ?)",
+                    [
+                        RevisionDesempeno::ESTADO_JEFE,
+                        'diligenciado_gh',
+                        RevisionDesempeno::ESTADO_SST,
+                        RevisionDesempeno::ESTADO_GERENCIA,
+                        'diligenciado_sst',
+                        RevisionDesempeno::ESTADO_TERMINADO,
+                    ]
+                )->whereNull('fecha_gerencia')
+                    ->whereNull('gh_firma');
                 break;
 
             case RevisionDesempeno::ESTADO_JEFE:
-                $query->whereIn('estado', [RevisionDesempeno::ESTADO_JEFE, 'diligenciado_gh'])
+                $this->applyPendienteCondition($query);
+                $query->whereNull('fecha_gerencia')
                     ->where(function ($jefe) {
-                        $jefe->whereNull('jefe_firma')
-                            ->orWhereNull('asignado_sst');
+                        $jefe->where(function ($estadoJefe) {
+                            $estadoJefe->whereRaw(
+                                "LOWER(TRIM(COALESCE(estado, ''))) IN (?, ?)",
+                                [RevisionDesempeno::ESTADO_JEFE, 'diligenciado_gh']
+                            )->where(function ($pendienteJefe) {
+                                $pendienteJefe->whereNull('jefe_firma')
+                                    ->orWhereNull('asignado_sst');
+                            });
+                        })->orWhere(function ($estadoInicial) {
+                            $estadoInicial->whereRaw(
+                                "LOWER(TRIM(COALESCE(estado, ''))) NOT IN (?, ?, ?, ?, ?, ?)",
+                                [
+                                    RevisionDesempeno::ESTADO_JEFE,
+                                    'diligenciado_gh',
+                                    RevisionDesempeno::ESTADO_SST,
+                                    RevisionDesempeno::ESTADO_GERENCIA,
+                                    'diligenciado_sst',
+                                    RevisionDesempeno::ESTADO_TERMINADO,
+                                ]
+                            )->whereNotNull('gh_firma')
+                                ->where(function ($pendienteJefe) {
+                                    $pendienteJefe->whereNull('jefe_firma')
+                                        ->orWhere(function ($sinSst) {
+                                            $sinSst->whereNull('sst_firma')
+                                                ->whereNull('asignado_sst');
+                                        });
+                                });
+                        });
                     });
                 break;
 
             case RevisionDesempeno::ESTADO_SST:
-                $query->whereNull('sst_firma')
+                $this->applyPendienteCondition($query);
+                $query->whereNull('fecha_gerencia')
                     ->where(function ($sst) {
-                        $sst->where('estado', RevisionDesempeno::ESTADO_SST)
-                            ->orWhere(function ($legacy) {
-                                $legacy->whereIn('estado', [RevisionDesempeno::ESTADO_JEFE, 'diligenciado_gh'])
-                                    ->whereNotNull('jefe_firma')
-                                    ->whereNotNull('asignado_sst');
-                            });
+                        $sst->where(function ($estadoSst) {
+                            $estadoSst->whereRaw(
+                                "LOWER(TRIM(COALESCE(estado, ''))) = ?",
+                                [RevisionDesempeno::ESTADO_SST]
+                            )->whereNull('sst_firma');
+                        })->orWhere(function ($legacy) {
+                            $legacy->whereRaw(
+                                "LOWER(TRIM(COALESCE(estado, ''))) IN (?, ?)",
+                                [RevisionDesempeno::ESTADO_JEFE, 'diligenciado_gh']
+                            )->whereNotNull('jefe_firma')
+                                ->whereNotNull('asignado_sst');
+                        })->orWhere(function ($estadoInicial) {
+                            $estadoInicial->whereRaw(
+                                "LOWER(TRIM(COALESCE(estado, ''))) NOT IN (?, ?, ?, ?, ?, ?)",
+                                [
+                                    RevisionDesempeno::ESTADO_JEFE,
+                                    'diligenciado_gh',
+                                    RevisionDesempeno::ESTADO_SST,
+                                    RevisionDesempeno::ESTADO_GERENCIA,
+                                    'diligenciado_sst',
+                                    RevisionDesempeno::ESTADO_TERMINADO,
+                                ]
+                            )->whereNotNull('gh_firma')
+                                ->whereNotNull('jefe_firma')
+                                ->whereNotNull('asignado_sst')
+                                ->whereNull('sst_firma');
+                        });
                     });
                 break;
 
             case RevisionDesempeno::ESTADO_GERENCIA:
-                $query->where(function ($estado) {
-                    $estado->whereIn('estado', [RevisionDesempeno::ESTADO_GERENCIA, 'diligenciado_sst'])
+                $this->applyPendienteCondition($query);
+                $query->where(function ($gerencia) {
+                    $gerencia->whereRaw(
+                        "LOWER(TRIM(COALESCE(estado, ''))) IN (?, ?)",
+                        [RevisionDesempeno::ESTADO_GERENCIA, 'diligenciado_sst']
+                    )->orWhereNotNull('fecha_gerencia')
                         ->orWhere(function ($sst) {
-                            $sst->where('estado', RevisionDesempeno::ESTADO_SST)
+                            $sst->whereRaw(
+                                "LOWER(TRIM(COALESCE(estado, ''))) = ?",
+                                [RevisionDesempeno::ESTADO_SST]
+                            )->whereNotNull('sst_firma');
+                        })->orWhere(function ($estadoInicial) {
+                            $estadoInicial->whereRaw(
+                                "LOWER(TRIM(COALESCE(estado, ''))) NOT IN (?, ?, ?, ?, ?, ?)",
+                                [
+                                    RevisionDesempeno::ESTADO_JEFE,
+                                    'diligenciado_gh',
+                                    RevisionDesempeno::ESTADO_SST,
+                                    RevisionDesempeno::ESTADO_GERENCIA,
+                                    'diligenciado_sst',
+                                    RevisionDesempeno::ESTADO_TERMINADO,
+                                ]
+                            )->whereNotNull('gh_firma')
+                                ->whereNotNull('jefe_firma')
                                 ->whereNotNull('sst_firma');
-                        })
-                        ->orWhere('gerencia_cumple', 3);
-                })
-                    ->where(function ($estado) {
-                        $estado->whereNull('estado')
-                            ->orWhere('estado', '!=', RevisionDesempeno::ESTADO_TERMINADO);
-                    })
-                    ->where(function ($cumple) {
-                        $cumple->whereNull('gerencia_cumple')
-                            ->orWhereNotIn('gerencia_cumple', ['Si', 'si', 'No', 'no']);
-                    });
+                        });
+                });
                 break;
 
             case RevisionDesempeno::ESTADO_TERMINADO:
                 $query->where(function ($terminado) {
-                    $terminado->where('estado', RevisionDesempeno::ESTADO_TERMINADO)
-                        ->orWhereIn('gerencia_cumple', ['Si', 'si', 'No', 'no']);
+                    $terminado->whereRaw(
+                        "LOWER(TRIM(COALESCE(estado, ''))) = ?",
+                        [RevisionDesempeno::ESTADO_TERMINADO]
+                    )->orWhereIn('gerencia_cumple', ['Si', 'si', 'Sí', 'sí', 'No', 'no']);
                 });
                 break;
         }
+    }
+
+    public function devolverEtapa(Request $request, RevisionDesempeno $revision)
+    {
+        $this->autorizarAdministracion(true);
+
+        $validated = $request->validate([
+            'etapa' => 'required|in:gh,jefe,sst,gerencia',
+        ]);
+
+        $orden = [
+            RevisionDesempeno::ESTADO_GH,
+            RevisionDesempeno::ESTADO_JEFE,
+            RevisionDesempeno::ESTADO_SST,
+            RevisionDesempeno::ESTADO_GERENCIA,
+            RevisionDesempeno::ESTADO_TERMINADO,
+        ];
+        $actual = $revision->etapaActual();
+        $destino = $validated['etapa'];
+        $indiceActual = array_search($actual, $orden, true);
+        $indiceDestino = array_search($destino, $orden, true);
+
+        abort_unless(
+            $indiceActual !== false && $indiceDestino !== false && $indiceDestino < $indiceActual,
+            422,
+            'Solo se puede devolver la revisión a una etapa anterior.'
+        );
+
+        $datos = [
+            'estado' => $destino,
+            'fecha_gerencia' => null,
+            'gerencia_cumple' => 0,
+            'autorizado_por' => null,
+            'firma_autorizado' => null,
+            'fecha_aprobacion' => null,
+            'aprobado_por' => null,
+        ];
+
+        if ($indiceDestino <= array_search(RevisionDesempeno::ESTADO_GH, $orden, true)) {
+            $datos['gh_diligenciado_por'] = null;
+            $datos['gh_firma'] = null;
+            $datos['gh_fecha'] = null;
+        }
+
+        if ($indiceDestino <= array_search(RevisionDesempeno::ESTADO_JEFE, $orden, true)) {
+            $datos['jefe_diligenciado_por'] = null;
+            $datos['jefe_firma'] = null;
+            $datos['jefe_fecha'] = null;
+        }
+
+        if ($indiceDestino <= array_search(RevisionDesempeno::ESTADO_SST, $orden, true)) {
+            $datos['sst_diligenciado_por'] = null;
+            $datos['sst_firma'] = null;
+            $datos['sst_fecha'] = null;
+        }
+
+        $etiquetas = [
+            RevisionDesempeno::ESTADO_GH => 'Gestión Humana',
+            RevisionDesempeno::ESTADO_JEFE => 'Jefatura',
+            RevisionDesempeno::ESTADO_SST => 'SST',
+            RevisionDesempeno::ESTADO_GERENCIA => 'Gerencia',
+            RevisionDesempeno::ESTADO_TERMINADO => 'Terminada',
+        ];
+
+        DB::transaction(function () use ($revision, $datos, $actual, $destino, $etiquetas) {
+            $revision->update($datos);
+
+            MovimientoRevision::create([
+                'llamado_id' => $revision->id,
+                'codigo_llamado' => $revision->id,
+                'usuario_id' => Auth::id(),
+                'accion' => sprintf(
+                    'Devolvió de %s a %s',
+                    $etiquetas[$actual] ?? $actual,
+                    $etiquetas[$destino] ?? $destino
+                ),
+                'fecha_hora' => Carbon::now(),
+            ]);
+        });
+
+        return redirect()
+            ->route('revision_desempeno.index', ['etapa' => $destino, 'vista' => 'pendientes'])
+            ->with(
+                'success',
+                'La revisión fue devuelta a ' . ($etiquetas[$destino] ?? $destino) . '.'
+            );
     }
 
     /**
