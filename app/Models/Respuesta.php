@@ -12,7 +12,8 @@ class Respuesta extends Model
     protected $fillable = [
         'pregunta_id',
         'falta_disciplinaria_id',
-        'respuesta'
+        'cuestionario_id',
+        'respuesta',
     ];
 
     public function pregunta()
@@ -23,5 +24,10 @@ class Respuesta extends Model
     public function faltaDisciplinaria()
     {
         return $this->belongsTo(FaltaDisciplinaria::class);
+    }
+
+    public function cuestionario()
+    {
+        return $this->belongsTo(Cuestionario::class);
     }
 }

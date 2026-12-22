@@ -27,12 +27,16 @@ class FaltaDisciplinaria extends Model
         'cargo_testigo',
         'evidencias_adicionales',
         'comentarios_adicionales',
+        'formulacion_cargos',
         'comentarios_descargos',
         'comentarios_gestion_humana',
         'compromiso',
         'descargo',
         'fecha_citacion',
         'hora_citacion',
+        'lugar_citacion',
+        'medio_notificacion_citacion',
+        'fecha_envio_aviso',
         'apelo',
         'comentario_apelacion',
         'respondio_apelacion',
@@ -44,15 +48,37 @@ class FaltaDisciplinaria extends Model
         'usuario_id',
         'pdf_evidencia',
         'pdf_descargo',
-        'firma_empleado'
-        
+        'firma_empleado',
+        'workflow_version',
+        'decision_principal',
+        'resultado_final',
+        'motivo_cierre',
+        'motivo_omision_descargos',
+        'fecha_primera_decision',
+        'fecha_notificacion_decision',
+        'fecha_limite_apelacion',
+        'fecha_apelacion',
+        'fecha_respuesta_apelacion',
+        'fecha_decision_final',
+        'fecha_notificacion_final',
     ];
-    
-   public function descargoDetalles()
-        {
-            // Ahora, la relación se llama 'descargoDetalles'
-            return $this->hasOne(Descargo::class, 'falta_disciplinaria_id');
-        }
+
+    protected $casts = [
+        'workflow_version' => 'integer',
+        'fecha_primera_decision' => 'datetime',
+        'fecha_notificacion_decision' => 'datetime',
+        'fecha_limite_apelacion' => 'date',
+        'fecha_apelacion' => 'datetime',
+        'fecha_respuesta_apelacion' => 'datetime',
+        'fecha_decision_final' => 'datetime',
+        'fecha_notificacion_final' => 'datetime',
+        'formulacion_cargos' => 'array',
+    ];
+
+    public function descargoDetalles()
+    {
+        return $this->hasOne(Descargo::class, 'falta_disciplinaria_id');
+    }
 
     public function cuestionarios()
     {
@@ -62,6 +88,16 @@ class FaltaDisciplinaria extends Model
     public function respuestas()
     {
         return $this->hasMany(Respuesta::class);
+    }
+
+    public function documentos()
+    {
+        return $this->hasMany(DocumentoDisciplinario::class);
+    }
+
+    public function movimientos()
+    {
+        return $this->hasMany(MovimientoProceso::class, 'proceso_id');
     }
 }
 

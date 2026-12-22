@@ -576,20 +576,20 @@
                                                 </a>
 
                                                 @if (! empty($payload['otrosi']))
-                                                    <a
-                                                        href="{{ $payload['otrosi']['view_url'] }}"
-                                                        target="_blank"
-                                                        rel="noopener"
+                                                    <button
+                                                        type="button"
                                                         class="table-action-btn table-action-btn--view"
                                                         title="Ver otro sí #{{ $payload['otrosi']['id'] }}"
                                                         aria-label="Ver otro sí vinculado a la revisión {{ $revision->id }}"
+                                                        data-view-revision-otrosi
+                                                        data-record='@json($payload)'
                                                     >
                                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
                                                             <path d="M14 2v6h6" />
                                                             <path d="M8 13h8M8 17h5" />
                                                         </svg>
-                                                    </a>
+                                                    </button>
 
                                                     <a
                                                         href="{{ $payload['otrosi']['pdf_url'] }}"
@@ -889,6 +889,7 @@
 
     @include('revision_desempeno.partials.modal-crear-revision')
     @include('revision_desempeno.partials.modal-ver-revision')
+    @include('otrosis.partials.modal-ver-otrosi', ['showEditButton' => false])
     @include('revision_desempeno.partials.modal-generar-otrosi')
     @include('revision_desempeno.partials.modal-editar-gh')
     @include('revision_desempeno.partials.modal-editar-jefe')

@@ -6,7 +6,7 @@
     <title>Acta de Descargos - {{ $proceso->codigo }}</title>
     <style>
     @page {
-        margin: 120px 40px 120px 40px;
+        margin: 132px 34px 132px 34px;
     }
 
     body {
@@ -17,24 +17,35 @@
 
     header {
         position: fixed;
-        top: -100px;
+        top: -120px;
         left: 0;
         right: 0;
-        height: 90px;
+        height: 112px;
         text-align: center;
     }
 
     footer {
         position: fixed;
-        bottom: -100px;
+        bottom: -120px;
         left: 0;
         right: 0;
-        height: 90px;
+        height: 112px;
         text-align: center;
     }
 
-    .content {
-        text-align: justify;
+    .content,
+    .content p {
+        text-align: left;
+        word-spacing: normal;
+        letter-spacing: normal;
+    }
+
+    .content p {
+        white-space: pre-line;
+    }
+    header img, footer img {
+        width: 100%;
+        height: 112px;
     }
 
     .title {
@@ -84,14 +95,11 @@
 <body>
 
     <header>
-        <img src="{{ public_path('images/encabezado_llamado.png') }}" style="width: 100%;">
+        <img src="{{ public_path('formato/header.jpg') }}">
     </header>
 
 
-    <div class="header">
-        <img src="{{ public_path('images/logo_empresa.png') }}" alt="Logo Empresa">
-        <div class="title">ACTA DE DESCARGOS</div>
-    </div>
+    <div class="title">ACTA DE DESCARGOS</div>
 
     <div class="content">
         <p>En Puerto Wilches, a los {{ $fecha_actual }} siendo las {{ $hora_actual }} en la Sala de Gestión Humana donde funcionan las dependencias de la empresa <strong>PALMAS OLEAGINOSAS BUCARELIA S.A.S.</strong>, se reúnen: por el Sindicato acompaña la diligencia el señor <strong>{{ strtoupper($descargo->testigos[0]['nombre'] ?? '[NOMBRE]') }}</strong> por la empresa la señora <strong>NANCY ELENA ROMERO NARVAEZ</strong>, Directora de Gestión Humana.</p>
@@ -191,7 +199,7 @@
 
     </div>
     <footer>
-        <img src="{{ public_path('images/footer_llamado.png') }}" style="width: 100%;">
+        <img src="{{ public_path('formato/footer.jpg') }}">
     </footer>
 </body>
 </html>

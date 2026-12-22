@@ -14,8 +14,8 @@
     $openImportModal = ! empty($importErrors) || request()->boolean('importar');
 
     $roleId = (int) (auth()->user()->role_id ?? 0);
-    $canManage = in_array($roleId, [1, 2], true);
-    $canDelete = $roleId === 1;
+    $canManage = \App\Support\DisciplinaryWorkflow::roleCan($roleId, 'manage');
+    $canDelete = \App\Support\DisciplinaryWorkflow::roleCan($roleId, 'deactivate');
     $hasFirmaColumn = \Illuminate\Support\Facades\Schema::hasColumn('faltas_disciplinarias', 'firma_empleado');
     $userFirma = auth()->user()->firma ?? null;
 
@@ -34,29 +34,21 @@
     $movPageEnd = min($movLastPage, $movCurrentPage + 2);
 
     $isFaltasTab = $activeTab === 'faltas';
-    $hasActiveFilters = $search !== '' || $claseFalta !== '' || $estado !== '' || $anio !== '' || $fechaInicio !== '' || $fechaFin !== '';
+    $hasActiveFilters = $search !== ''
+        || $claseFalta !== ''
+        || $estado !== ''
+        || $resultadoFinal !== ''
+        || $anio !== ''
+        || $fechaInicio !== ''
+        || $fechaFin !== '';
 
-    $estadoLabels = [
-        1 => 'Por gestionar',
-        2 => 'En descargos',
-        3 => 'Por tomar decisión',
-        4 => 'Primera decisión',
-        5 => 'En apelación',
-        6 => 'Decisión final',
-        0 => 'Desactivada',
-    ];
+    $estadoLabels = \App\Support\DisciplinaryWorkflow::stateLabels();
+    $estadoBadgeClass = \App\Support\DisciplinaryWorkflow::stateBadgeClasses();
+    $decisionLabels = collect($decisionDefinitions)
+        ->mapWithKeys(fn ($definition, $key) => [$key => $definition['label']])
+        ->all();
 
-    $estadoBadgeClass = [
-        1 => 'table-pill--amber',
-        2 => 'table-pill--sky',
-        3 => 'table-pill--teal',
-        4 => 'table-pill--slate',
-        5 => 'table-pill--rose',
-        6 => 'table-pill--emerald',
-        0 => 'table-pill--rose',
-    ];
-
-    $buildPayload = function ($falta) use ($estadoLabels, $estadoBadgeClass, $formatDateInput) {
+    $buildPayload = function ($falta) use ($estadoLabels, $estadoBadgeClass, $formatDateInput, $decisionLabels) {
         $parts = preg_split('/\s+/', trim((string) $falta->nombre_trabajador)) ?: [];
         $initials = collect($parts)
             ->take(2)
@@ -99,6 +91,10 @@
             'comentario_apelacion' => $falta->comentario_apelacion,
             'respondio_apelacion' => $falta->respondio_apelacion !== null ? (int) $falta->respondio_apelacion : null,
             'respuesta_apelacion' => $falta->respuesta_apelacion,
+            'decision_principal' => $falta->decision_principal,
+            'decision_principal_label' => $decisionLabels[$falta->decision_principal] ?? '',
+            'resultado_final' => $falta->resultado_final,
+            'resultado_final_label' => $decisionLabels[$falta->resultado_final] ?? '',
             'estado' => $estadoValor,
             'estado_label' => $estadoLabels[$estadoValor] ?? 'Desconocido',
             'estado_class' => $estadoBadgeClass[$estadoValor] ?? 'table-pill--slate',
@@ -106,6 +102,10 @@
             'pdf_descargo_url' => $falta->pdf_descargo ? asset($falta->pdf_descargo) : '',
             'pdf_url' => route('procesos.imprimir', $falta->id),
             'aviso_url' => route('faltas_disciplinarias.aviso', $falta->id),
+            'workflow_url' => route('faltas_disciplinarias.proceso.index', $falta->id),
+            'llamados_url' => route('llamados_atencion.index', [
+                'search' => $falta->numero_documento_trabajador,
+            ]),
             'formulario_descargos_url' => route('faltas_disciplinarias.formulario_descargos', $falta->id),
             'ver_descargos_url' => $hasDescargoDetalle ? route('faltas_disciplinarias.ver_descargos', $falta->id) : '',
             'cuestionario_create_url' => route('cuestionarios.create', ['faltaId' => $falta->id]),
@@ -185,6 +185,16 @@
                     @endif
                 </div>
             </section>
+
+            @if (session('success'))
+                <div class="workflow-alert" style="border-color: #86efac; color: #166534; background: #f0fdf4;" role="status">
+                    {{ session('success') }}
+                </div>
+            @endif
+
+            @if (session('error'))
+                <div class="workflow-alert" role="alert">{{ session('error') }}</div>
+            @endif
 
             @if (session('aviso_falta_id'))
                 <div class="import-guide" role="status" style="flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;">
@@ -345,6 +355,17 @@
                                                 <option value="{{ $estadoValor }}" @selected((string) $estado === (string) $estadoValor)>{{ $estadoEtiqueta }}</option>
                                             @endforeach
                                         </select>
+
+                                        @if ($workflowEnabled)
+                                            <select name="resultado_final" class="module-filter-select" aria-label="Filtrar por resultado final" data-filter-select>
+                                                <option value="">Todos los resultados</option>
+                                                @foreach ($decisionDefinitions as $decisionKey => $decisionDefinition)
+                                                    <option value="{{ $decisionKey }}" @selected($resultadoFinal === $decisionKey)>
+                                                        {{ $decisionDefinition['label'] }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        @endif
 
                                         <select name="clase_falta" class="module-filter-select" aria-label="Filtrar por clase de falta" data-filter-select>
                                             <option value="">Todas las clases</option>
@@ -568,20 +589,34 @@
                                                                         </svg>
                                                                     </button>
 
-                                                                    @if ($canManage && $estadoPrincipal >= 1 && $estadoPrincipal <= 5)
-                                                                        <button
-                                                                            type="button"
-                                                                            class="table-action-btn table-action-btn--manage"
-                                                                            aria-label="Gestionar etapa de {{ $faltaPrincipal->nombre_trabajador }}"
-                                                                            title="Gestionar etapa ({{ $payloadPrincipal['estado_label'] }})"
-                                                                            data-manage-falta
-                                                                            data-record='@json($payloadPrincipal)'
-                                                                        >
-                                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                                                <path d="M9 11l3 3L22 4" />
-                                                                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-                                                                            </svg>
-                                                                        </button>
+                                                                    @if ($canManage && $estadoPrincipal >= 1 && $estadoPrincipal <= ($workflowEnabled ? 6 : 5))
+                                                                        @if ($workflowEnabled)
+                                                                            <a
+                                                                                href="{{ $payloadPrincipal['workflow_url'] }}"
+                                                                                class="table-action-btn table-action-btn--manage"
+                                                                                aria-label="Abrir ficha del proceso de {{ $faltaPrincipal->nombre_trabajador }}"
+                                                                                title="Abrir ficha del proceso"
+                                                                            >
+                                                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                                    <path d="M9 11l3 3L22 4" />
+                                                                                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                                                                                </svg>
+                                                                            </a>
+                                                                        @else
+                                                                            <button
+                                                                                type="button"
+                                                                                class="table-action-btn table-action-btn--manage"
+                                                                                aria-label="Gestionar etapa de {{ $faltaPrincipal->nombre_trabajador }}"
+                                                                                title="Gestionar etapa ({{ $payloadPrincipal['estado_label'] }})"
+                                                                                data-manage-falta
+                                                                                data-record='@json($payloadPrincipal)'
+                                                                            >
+                                                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                                    <path d="M9 11l3 3L22 4" />
+                                                                                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                                                                                </svg>
+                                                                            </button>
+                                                                        @endif
                                                                     @endif
 
                                                                     @if ($canManage && $estadoPrincipal !== 0)
@@ -673,20 +708,34 @@
                                                                                 </svg>
                                                                             </button>
 
-                                                                            @if ($canManage && $itemEstado >= 1 && $itemEstado <= 5)
-                                                                                <button
-                                                                                    type="button"
-                                                                                    class="table-action-btn table-action-btn--manage"
-                                                                                    aria-label="Gestionar etapa de falta #{{ $faltaItem->id }}"
-                                                                                    title="Gestionar etapa ({{ $itemPayload['estado_label'] }})"
-                                                                                    data-manage-falta
-                                                                                    data-record='@json($itemPayload)'
-                                                                                >
-                                                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                                                        <path d="M9 11l3 3L22 4" />
-                                                                                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-                                                                                    </svg>
-                                                                                </button>
+                                                                            @if ($canManage && $itemEstado >= 1 && $itemEstado <= ($workflowEnabled ? 6 : 5))
+                                                                                @if ($workflowEnabled)
+                                                                                    <a
+                                                                                        href="{{ $itemPayload['workflow_url'] }}"
+                                                                                        class="table-action-btn table-action-btn--manage"
+                                                                                        aria-label="Abrir ficha del proceso de falta #{{ $faltaItem->id }}"
+                                                                                        title="Abrir ficha del proceso"
+                                                                                    >
+                                                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                                            <path d="M9 11l3 3L22 4" />
+                                                                                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                                                                                        </svg>
+                                                                                    </a>
+                                                                                @else
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        class="table-action-btn table-action-btn--manage"
+                                                                                        aria-label="Gestionar etapa de falta #{{ $faltaItem->id }}"
+                                                                                        title="Gestionar etapa ({{ $itemPayload['estado_label'] }})"
+                                                                                        data-manage-falta
+                                                                                        data-record='@json($itemPayload)'
+                                                                                    >
+                                                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                                            <path d="M9 11l3 3L22 4" />
+                                                                                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                                                                                        </svg>
+                                                                                    </button>
+                                                                                @endif
                                                                             @endif
 
                                                                             @if ($canManage && $itemEstado !== 0)
@@ -1475,8 +1524,12 @@
             <button type="button" class="corp-btn corp-btn--secondary" command="request-close" commandfor="modal-ver-falta" data-close-dialog>Cerrar</button>
             <a id="view-falta-pdf-link" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary">Imprimir PDF</a>
             <a id="view-falta-aviso-link" href="#" class="corp-btn corp-btn--secondary">Enviar aviso</a>
-            @if ($canManage)
+            @if ($workflowEnabled)
+                <a id="view-falta-process-link" href="#" class="corp-btn corp-btn--secondary">Abrir ficha del proceso</a>
+            @elseif ($canManage)
                 <button type="button" id="view-falta-manage-btn" class="corp-btn corp-btn--secondary" data-view-manage>Gestionar etapa</button>
+            @endif
+            @if ($canManage)
                 <button type="button" id="view-falta-edit-btn" class="corp-btn corp-btn--primary" data-view-edit>Editar datos</button>
             @endif
         </footer>
@@ -2040,6 +2093,7 @@
                     if (Number(data.suspencion) === 1) items.push('Suspensión');
                     if (Number(data.suspencion) === 5) items.push('Cerrado sin sanción');
                     if (Number(data.terminacion_contrato) === 1) items.push('Terminación de contrato');
+                    if (data.resultado_final_label) items.push(`Resultado: ${data.resultado_final_label}`);
                     return items.length ? items.join(' · ') : 'Sin medidas registradas';
                 };
 
@@ -2087,6 +2141,9 @@
                         if (data.ver_descargos_url) {
                             links.push({ href: data.ver_descargos_url, label: 'Acta descargos' });
                         }
+                        if (data.resultado_final === 'attention_call' && data.llamados_url) {
+                            links.push({ href: data.llamados_url, label: 'Llamados del trabajador' });
+                        }
                         if (links.length === 0) {
                             docsContainer.textContent = 'Sin archivos adjuntos';
                         } else {
@@ -2113,6 +2170,9 @@
 
                     const avisoLink = document.getElementById('view-falta-aviso-link');
                     if (avisoLink) avisoLink.href = data.aviso_url || '#';
+
+                    const processLink = document.getElementById('view-falta-process-link');
+                    if (processLink) processLink.href = data.workflow_url || '#';
 
                     const manageBtn = document.getElementById('view-falta-manage-btn');
                     if (manageBtn) {

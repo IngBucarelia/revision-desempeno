@@ -7,22 +7,23 @@
         body {
             font-family: DejaVu Sans, sans-serif;
             font-size: 10px;
-            margin: 110px 40px 100px 40px; 
+            margin: 130px 40px 125px 40px;
         }
         header {
             position: fixed;
-            top: 0;
+            top: -115px;
             left: 0;
             right: 0;
-            height: 100px;
+            height: 108px;
         }
         footer {
             position: fixed;
-            bottom: 10px;
+            bottom: -112px;
             left: 0;
             right: 0;
-            height: 80px;
+            height: 108px;
         }
+        header img, footer img { width: 100%; height: 108px; }
         table {
             width: 100%;
             border-collapse: collapse;
@@ -50,12 +51,20 @@
 </head>
 <body>
     <header>
-        <img src="{{ public_path('images/encabezado_falta.png') }}" style="width: 100%;">
+        <img src="{{ public_path('formato/header.jpg') }}">
     </header>
 
     <footer>
-        <img src="{{ public_path('images/footer_falta.png') }}" style="width: 100%;">
+        <img src="{{ public_path('formato/footer.jpg') }}">
     </footer>
+
+    @php
+        $decisionDefinitions = config('disciplinary_workflow.decisions', []);
+        $stateLabels = \App\Support\DisciplinaryWorkflow::stateLabels();
+        $stateLabel = $stateLabels[(int) $registro->estado] ?? 'Desconocido';
+        $decisionLabel = $decisionDefinitions[$registro->decision_principal]['label'] ?? 'No registrada';
+        $resultLabel = $decisionDefinitions[$registro->resultado_final]['label'] ?? 'Pendiente';
+    @endphp
 
     <div class="content" style="margin-top: 45px;">
         {{-- SECCIÓN 1: IDENTIFICACIÓN DEL TRABAJADOR --}}
@@ -110,11 +119,24 @@
                 <td colspan="3">{{ $registro->comentarios_adicionales }}</td>
             </tr>
             <tr>
+                <td class="sub-titulo">Estado:</td>
+                <td>{{ $stateLabel }}</td>
+                <td class="sub-titulo">Decisión:</td>
+                <td>{{ $decisionLabel }}</td>
+            </tr>
+            <tr>
+                <td class="sub-titulo">Resultado final:</td>
+                <td colspan="3">{{ $resultLabel }}</td>
+            </tr>
+            <tr>
                 <td class="sub-titulo">Medidas Aplicadas:</td>
                 <td colspan="3">
                     {{ $registro->descargo ? '[X] Descargo ' : '[ ] Descargo ' }} |
+                    {{ $registro->compromiso ? '[X] Compromiso ' : '[ ] Compromiso ' }} |
                     {{ $registro->llamado_atencion ? '[X] Llamado Atención ' : '[ ] Llamado Atención ' }} |
                     {{ $registro->sancion ? '[X] Sanción ' : '[ ] Sanción ' }} |
+                    {{ (int) $registro->suspencion === 1 ? '[X] Suspensión ' : '[ ] Suspensión ' }} |
+                    {{ (int) $registro->suspencion === 5 ? '[X] Cierre sin sanción ' : '[ ] Cierre sin sanción ' }} |
                     {{ $registro->terminacion_contrato ? '[X] Terminación ' : '[ ] Terminación ' }}
                 </td>
             </tr>

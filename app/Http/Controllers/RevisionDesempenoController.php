@@ -12,6 +12,7 @@ use App\Models\Empleado;
 use App\Models\MovimientoLlamado;
 use App\Models\MovimientoRevision;
 use App\Models\User;
+use App\Support\DisciplinaryWorkflow;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -431,9 +432,13 @@ class RevisionDesempenoController extends Controller
         $otrosiVinculado = $otrosi
             ? [
                 'id' => $otrosi->id,
+                'empleado_nombre' => $empleado?->nombre ?? $revision->nombre_trabajador,
+                'codigo_trabajador' => $otrosi->codigo_trabajador ?: $cedula,
+                'initials' => $initials,
                 'periodo' => $otrosi->periodo,
                 'numero_prorrogas' => $otrosi->numero_prorrogas,
                 'fecha_renovacion' => $formatearFecha($otrosi->fecha_renovacion),
+                'created_at' => $formatearFecha($otrosi->created_at, 'Y-m-d H:i:s'),
                 'view_url' => route('otrosis.show', $otrosi->id),
                 'pdf_url' => route('otrosis.imprimir', $otrosi->id),
             ]
@@ -1454,7 +1459,10 @@ public function editGH($id)
 
     public function buscarFaltas($cedula)
     {
-        $faltas = FaltaDisciplinaria::where('numero_documento_trabajador', $cedula)->get();
+        $faltas = FaltaDisciplinaria::query()
+            ->where('numero_documento_trabajador', $cedula)
+            ->where('estado', '!=', 0)
+            ->get();
 
         if ($faltas->count() > 0) {
             return response()->json([
@@ -1474,7 +1482,11 @@ public function editGH($id)
 
     public function verSanciones($cedula)
     {
-        return redirect()->route('faltas_disciplinarias.index', ['tab' => 'faltas', 'search' => $cedula]);
+        return redirect()->route('faltas_disciplinarias.index', array_filter([
+            'tab' => 'faltas',
+            'search' => $cedula,
+            'resultado_final' => DisciplinaryWorkflow::enabled() ? 'sanction' : null,
+        ]));
     }
 
     public function verSuspenciones($cedula)
@@ -1489,7 +1501,9 @@ public function editGH($id)
 
     public function buscarLlamados($cedula)
     {
-        $llamados = LlamadoAtencion::where('documento', $cedula)->get();
+        $llamados = LlamadoAtencion::where('documento', $cedula)
+            ->where('estado', '!=', 0)
+            ->get();
 
         if ($llamados->count() > 0) {
             return response()->json([
@@ -1552,16 +1566,44 @@ public function editGH($id)
                 ], 400);
             }
 
-            $totalSanciones = DB::table('faltas_disciplinarias')
+            $query = DB::table('faltas_disciplinarias')
                 ->where('numero_documento_trabajador', $cedula)
-                ->where('sancion', '1')
-                ->count();
+                ->where('estado', '!=', 0);
+
+            if (DisciplinaryWorkflow::enabled()) {
+                $query->where(function ($resultQuery) {
+                    $resultQuery
+                        ->where(function ($newQuery) {
+                            $newQuery
+                                ->where('workflow_version', 2)
+                                ->where('estado', 6)
+                                ->where('resultado_final', 'sanction');
+                        })
+                        ->orWhere(function ($legacyQuery) {
+                            $legacyQuery
+                                ->where(function ($versionQuery) {
+                                    $versionQuery
+                                        ->whereNull('workflow_version')
+                                        ->orWhere('workflow_version', 1);
+                                })
+                                ->where('sancion', 1);
+                        });
+                });
+            } else {
+                $query->where('sancion', 1);
+            }
+
+            $totalSanciones = $query->count();
 
             return response()->json([
                 'status' => $totalSanciones > 0 ? 'found' : 'not_found',
                 'total' => $totalSanciones,
                 'detalle_url' => $totalSanciones > 0
-                    ? route('faltas_disciplinarias.index', ['tab' => 'faltas', 'search' => $cedula])
+                    ? route('faltas_disciplinarias.index', array_filter([
+                        'tab' => 'faltas',
+                        'search' => $cedula,
+                        'resultado_final' => DisciplinaryWorkflow::enabled() ? 'sanction' : null,
+                    ]))
                     : null
             ]);
 

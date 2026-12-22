@@ -13,7 +13,16 @@ class Cuestionario extends Model
         'falta_disciplinaria_id',
         'titulo',
         'descripcion',
-        'activo'
+        'activo',
+        'version',
+        'estado',
+        'cerrado_at',
+    ];
+
+    protected $casts = [
+        'activo' => 'boolean',
+        'version' => 'integer',
+        'cerrado_at' => 'datetime',
     ];
 
     public function faltaDisciplinaria()

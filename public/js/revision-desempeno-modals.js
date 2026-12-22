@@ -307,17 +307,11 @@
         );
         setText('view-revision-otrosi-fecha', formatDate(otrosi?.fecha_renovacion));
 
-        [otrosiFooterLink, otrosiCardLink].forEach((link) => {
-            if (!link) {
+        [otrosiFooterLink, otrosiCardLink].forEach((button) => {
+            if (!button) {
                 return;
             }
-            if (otrosi?.view_url) {
-                link.href = otrosi.view_url;
-                link.hidden = false;
-            } else {
-                link.removeAttribute('href');
-                link.hidden = true;
-            }
+            button.hidden = !otrosi;
         });
 
         if (otrosiPdfLink) {
@@ -377,6 +371,41 @@
 
         openDialog(dialog);
         document.getElementById('generar-otrosi-periodo')?.focus();
+    };
+
+    const fillOtrosiView = (otrosi) => {
+        const dialog = document.getElementById('modal-ver-otrosi');
+        if (!dialog || !otrosi) {
+            return;
+        }
+
+        setText('view-otrosi-avatar', otrosi.initials, 'O');
+        setText('view-otrosi-empleado', otrosi.empleado_nombre);
+        setText(
+            'view-otrosi-subtitle',
+            otrosi.codigo_trabajador ? `Documento ${otrosi.codigo_trabajador}` : '—'
+        );
+        setText('view-otrosi-documento', otrosi.codigo_trabajador);
+        setText('view-otrosi-periodo', otrosi.periodo);
+        setText(
+            'view-otrosi-prorroga',
+            otrosi.numero_prorrogas ? `#${otrosi.numero_prorrogas}` : null
+        );
+        setText('view-otrosi-renovacion', formatDate(otrosi.fecha_renovacion));
+        setText('view-otrosi-registrado', formatDateTime(otrosi.created_at));
+
+        const revisionRow = document.getElementById('view-otrosi-revision-row');
+        if (revisionRow) {
+            revisionRow.hidden = true;
+        }
+
+        const pdfLink = document.getElementById('view-otrosi-pdf-link');
+        if (pdfLink) {
+            pdfLink.href = otrosi.pdf_url || '#';
+            pdfLink.hidden = !otrosi.pdf_url;
+        }
+
+        openDialog(dialog);
     };
 
     const fillReturnStage = (data) => {
@@ -627,6 +656,19 @@
     let currentEditStage = '';
 
     document.addEventListener('click', (event) => {
+        const viewOtrosiButton = event.target.closest('[data-view-revision-otrosi]');
+        if (viewOtrosiButton) {
+            const record = parseRecord(viewOtrosiButton);
+            fillOtrosiView(record.otrosi);
+            return;
+        }
+
+        const viewOtrosiFromRevision = event.target.closest('[data-view-otrosi-from-revision]');
+        if (viewOtrosiFromRevision && currentViewRecord?.otrosi) {
+            fillOtrosiView(currentViewRecord.otrosi);
+            return;
+        }
+
         const createOtrosiButton = event.target.closest('[data-create-otrosi]');
         if (createOtrosiButton) {
             fillOtrosi(parseRecord(createOtrosiButton));

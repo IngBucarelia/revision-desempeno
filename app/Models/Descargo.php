@@ -17,19 +17,33 @@ class Descargo extends Model
         'comentarios',
         'firma_implicado',
         'firma_responsable',
-        'respuestas',       
+        'respuestas',
+        'preguntas_snapshot',
         'responsable_cargo',
-        'testigos' 
+        'testigos',
+        'datos_acta',
+        'version',
+        'estado',
+        'fecha_finalizacion',
+        'documento_disciplinario_id',
     ];
 
-
-
     protected $casts = [
-        'respuestas' => 'array','testigos' => 'array'
+        'respuestas' => 'array',
+        'preguntas_snapshot' => 'array',
+        'testigos' => 'array',
+        'datos_acta' => 'array',
+        'version' => 'integer',
+        'fecha_finalizacion' => 'datetime',
     ];
 
     public function faltaDisciplinaria()
     {
         return $this->belongsTo(FaltaDisciplinaria::class);
+    }
+
+    public function documento()
+    {
+        return $this->belongsTo(DocumentoDisciplinario::class, 'documento_disciplinario_id');
     }
 }

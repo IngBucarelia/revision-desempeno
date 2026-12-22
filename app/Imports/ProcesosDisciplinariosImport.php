@@ -5,6 +5,7 @@ namespace App\Imports;
 use App\Models\Empleado;
 use App\Models\FaltaDisciplinaria;
 use App\Models\MovimientoProceso;
+use App\Support\DisciplinaryWorkflow;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -58,7 +59,7 @@ class ProcesosDisciplinariosImport implements ToCollection, WithHeadingRow
                 ? (int) $estadoRaw
                 : 1;
 
-            $falta = FaltaDisciplinaria::create([
+            $attributes = [
                 'codigo' => trim((string) ($row['codigo'] ?? '')) ?: ($empleado->numero_contrato ?: '0'),
                 'numero_documento_trabajador' => $documento,
                 'nombre_trabajador' => trim((string) ($row['nombre_trabajador'] ?? '')) ?: $empleado->nombre,
@@ -83,7 +84,13 @@ class ProcesosDisciplinariosImport implements ToCollection, WithHeadingRow
                 'sancion' => $this->booleanFromText($row['sancion'] ?? ''),
                 'terminacion_contrato' => $this->booleanFromText($row['terminacion_contrato'] ?? ''),
                 'usuario_id' => $row['usuario_id'] ?? Auth::id(),
-            ]);
+            ];
+
+            if (DisciplinaryWorkflow::enabled()) {
+                $attributes['workflow_version'] = DisciplinaryWorkflow::version();
+            }
+
+            $falta = FaltaDisciplinaria::create($attributes);
 
             if (Auth::id()) {
                 MovimientoProceso::create([

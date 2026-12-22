@@ -17,7 +17,7 @@
     };
 
     $canRevision = in_array($roleId, [1, 2, 3, 4, 5, 9, 10, 11, 12, 13], true);
-    $canFaltas = in_array($roleId, [1, 2, 7, 9, 10, 11, 12, 13], true);
+    $canFaltas = \App\Support\DisciplinaryWorkflow::roleCan($roleId, 'view');
     $canLlamados = in_array($roleId, [1, 2, 7, 9, 10, 11, 12, 13], true);
     $canGestacion = in_array($roleId, [1, 12], true);
     $canNovedades = in_array($roleId, [1, 12], true);

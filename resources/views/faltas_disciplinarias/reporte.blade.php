@@ -11,6 +11,7 @@
 
     $hayFiltros = $search !== ''
         || $estado !== ''
+        || $resultadoFinal !== ''
         || $anio !== ''
         || $fechaInicio !== ''
         || $fechaFin !== '';
@@ -126,6 +127,17 @@
                                 <option value="{{ $estadoValor }}" @selected((string) $estado === (string) $estadoValor)>{{ $estadoLabel }}</option>
                             @endforeach
                         </select>
+
+                        @if ($workflowEnabled)
+                            <select name="resultado_final" class="module-filter-select" aria-label="Filtrar por resultado final" data-filter-select>
+                                <option value="">Todos los resultados</option>
+                                @foreach ($decisionDefinitions as $decisionKey => $decisionDefinition)
+                                    <option value="{{ $decisionKey }}" @selected($resultadoFinal === $decisionKey)>
+                                        {{ $decisionDefinition['label'] }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        @endif
 
                         <select name="anio" class="module-filter-select" aria-label="Filtrar por año" data-filter-select>
                             <option value="">Todos los años</option>
@@ -250,7 +262,14 @@
                                             <td class="table-mono">{{ $fechaFalta }}</td>
 
                                             <td>
-                                                <span class="table-pill {{ $estadoClass }}">{{ $estadoLabel }}</span>
+                                                <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem;">
+                                                    <span class="table-pill {{ $estadoClass }}">{{ $estadoLabel }}</span>
+                                                    @if ($workflowEnabled && $registro->resultado_final)
+                                                        <span class="table-pill table-pill--slate">
+                                                            {{ $decisionDefinitions[$registro->resultado_final]['label'] ?? $registro->resultado_final }}
+                                                        </span>
+                                                    @endif
+                                                </div>
                                             </td>
 
                                             <td class="table-actions-cell">

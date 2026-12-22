@@ -11,6 +11,7 @@ use App\Models\EntidadCesantias;
 use App\Models\EntidadCajaComp;
 use App\Models\EntidadArp;
 use App\Models\Banco;
+use App\Support\DisciplinaryWorkflow;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -407,10 +408,22 @@ class EmpleadoController extends Controller
             ? (Empleado::find($empleado->id_jefe)?->nombre ?? 'No asignado')
             : 'No asignado';
 
-        $llamados = \App\Models\LlamadoAtencion::where('documento', $codigo)->orderByDesc('id')->get();
-        $faltas = \App\Models\FaltaDisciplinaria::where('numero_documento_trabajador', $codigo)->orderByDesc('id')->get();
-        $suspenciones = \App\Models\Suspension::where('cedula', $codigo)->orderByDesc('id')->get();
-        $sanciones = \App\Models\Inasistencia::where('cedula', $codigo)->orderByDesc('id')->get(); // ajusta si manejas sanciones diferente
+        $llamados = \App\Models\LlamadoAtencion::where('documento', $codigo)
+            ->where('estado', '!=', 0)
+            ->orderByDesc('id')
+            ->get();
+        $faltas = \App\Models\FaltaDisciplinaria::where('numero_documento_trabajador', $codigo)
+            ->where('estado', '!=', 0)
+            ->orderByDesc('id')
+            ->get();
+        $suspenciones = \App\Models\Suspension::where('cedula', $codigo)
+            ->where('estado', '!=', 0)
+            ->orderByDesc('id')
+            ->get();
+        $sanciones = \App\Models\Inasistencia::where('cedula', $codigo)
+            ->where('estado', '!=', 0)
+            ->orderByDesc('id')
+            ->get();
 
         return view('empleados.perfil', compact('empleado', 'jefeNombre', 'llamados', 'faltas', 'suspenciones', 'sanciones'));
     }
@@ -425,15 +438,40 @@ class EmpleadoController extends Controller
               ->get();
 
         $faltas = \App\Models\FaltaDisciplinaria::where('numero_documento_trabajador', $empleado->codigo)
-        ->where('estado', 1)
+        ->where('estado', '!=', 0)
         ->orderBy('created_at', 'desc')
         ->get();
-        $sanciones = \App\Models\Suspension::where('codigo_falta', function($query) use ($empleado) {
-            $query->select('id')
-                ->from('faltas_disciplinarias')
-                ->where('numero_documento_trabajador', $empleado->codigo)
-                ->where('sancion', 1);
-        })->get();
+        $faltasSancionadas = \App\Models\FaltaDisciplinaria::query()
+            ->where('numero_documento_trabajador', $empleado->codigo)
+            ->where('estado', '!=', 0);
+
+        if (DisciplinaryWorkflow::enabled()) {
+            $faltasSancionadas->where(function ($query) {
+                $query
+                    ->where(function ($newQuery) {
+                        $newQuery
+                            ->where('workflow_version', 2)
+                            ->where('estado', 6)
+                            ->where('resultado_final', 'sanction');
+                    })
+                    ->orWhere(function ($legacyQuery) {
+                        $legacyQuery
+                            ->where(function ($versionQuery) {
+                                $versionQuery
+                                    ->whereNull('workflow_version')
+                                    ->orWhere('workflow_version', 1);
+                            })
+                            ->where('sancion', 1);
+                    });
+            });
+        } else {
+            $faltasSancionadas->where('sancion', 1);
+        }
+
+        $sanciones = \App\Models\Suspension::whereIn(
+            'codigo_falta',
+            $faltasSancionadas->pluck('id')
+        )->get();
 
         $suspenciones = \App\Models\Suspension::where('cedula', $empleado->codigo)->get();
 

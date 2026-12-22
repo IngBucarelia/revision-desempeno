@@ -23,33 +23,10 @@ use App\Mail\CustomEmail;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\FaltaDisciplinariaCreada;
 use App\Models\Descargo;
+use App\Support\DisciplinaryWorkflow;
 use Illuminate\Support\Facades\DB;
 
 class FaltaDisciplinariaController extends Controller {
-
-    protected $preguntas = [
-        1 => "¿Cuál es su fecha de ingreso a la compañía y que cargo desempeña en la actualidad?",
-        2 => "¿Conoce usted el Reglamento de Trabajo de Palmas Oleaginosas Bucarelia S.A.S?",
-        3 => "¿Conoce sus obligaciones contenidas en el contrato de trabajo?",
-        4 => "¿Participo de la jornada de reinducción realizada 20 de Mayo de 2025?",
-        5 => "¿Asistió usted a laborar el día 28 de Junio de 2025?",
-        6 => "Que labora le fue asignada y en que lote?",
-        7 => "Fueron asignadas otras personas a esta labor en el mismo sector?",
-        8 => "Sabe usted cuantas personas fueron asignadas a esta labor en este",
-        9 => "A qué hora inició a realizar la labor asignada?",
-        10 => "Hasta que hora laboró?",
-        11 => "Que cantidad de labor realizó?",
-        12 => "A que hora abandonó el lugar de trabajo y se desplazó para la muleria?",
-        13 => "Porque motivo no continúo realizando la labor asignada?",
-        14 => "Tiene usted recomendaciones labores?",
-        15 => "Se encontró usted con el supervisor en la muleria?",
-        16 => "Se dirigió usted a la enfermería para reportar alguna molestía en su salud?",
-        17 => "Sabe cuántas palmas podaron sus compañeros asignados a esta labor",
-        18 => "Sabe si alguna otra persona abandonó la ejecución de la labor asignada?",                
-        19 => "¿Desea agregar algo más a la presente diligencia o en ejercicio de su derecho a la defensa?"
-    ];
-
-
 
     public function index(Request $request)
     {
@@ -58,6 +35,9 @@ class FaltaDisciplinariaController extends Controller {
         $search = trim((string) $request->input('search', ''));
         $claseFalta = trim((string) $request->input('clase_falta', ''));
         $estado = trim((string) $request->input('estado', ''));
+        $resultadoFinal = DisciplinaryWorkflow::enabled()
+            ? trim((string) $request->input('resultado_final', ''))
+            : '';
         $anio = trim((string) $request->input('anio', ''));
         $fechaInicio = trim((string) $request->input('fecha_inicio', ''));
         $fechaFin = trim((string) $request->input('fecha_fin', ''));
@@ -81,6 +61,36 @@ class FaltaDisciplinariaController extends Controller {
             ->when($claseFalta !== '', function ($query) use ($claseFalta) {
                 $query->where('clase_falta', $claseFalta);
             })
+            ->when(
+                $resultadoFinal !== ''
+                    && array_key_exists($resultadoFinal, DisciplinaryWorkflow::decisionDefinitions()),
+                function ($query) use ($resultadoFinal) {
+                    if ($resultadoFinal === 'sanction') {
+                        $query->where(function ($resultQuery) {
+                            $resultQuery
+                                ->where(function ($newQuery) {
+                                    $newQuery
+                                        ->where('workflow_version', 2)
+                                        ->where('estado', 6)
+                                        ->where('resultado_final', 'sanction');
+                                })
+                                ->orWhere(function ($legacyQuery) {
+                                    $legacyQuery
+                                        ->where(function ($versionQuery) {
+                                            $versionQuery
+                                                ->whereNull('workflow_version')
+                                                ->orWhere('workflow_version', 1);
+                                        })
+                                        ->where('sancion', 1);
+                                });
+                        });
+
+                        return;
+                    }
+
+                    $query->where('resultado_final', $resultadoFinal);
+                }
+            )
             ->when($anio !== '' && ctype_digit($anio), function ($query) use ($anio) {
                 $query->whereYear('fecha_falta', (int) $anio);
             })
@@ -106,10 +116,15 @@ class FaltaDisciplinariaController extends Controller {
 
         $documentosPagina = $faltas->pluck('numero_documento_trabajador')->filter()->values()->all();
 
+        $relations = ['descargoDetalles', 'cuestionarios'];
+        if (DisciplinaryWorkflow::enabled()) {
+            $relations[] = 'documentos';
+        }
+
         $faltasPorTrabajador = empty($documentosPagina)
             ? collect()
             : (clone $baseQuery)
-                ->with(['descargoDetalles', 'cuestionarios'])
+                ->with($relations)
                 ->whereIn('numero_documento_trabajador', $documentosPagina)
                 ->orderByDesc('fecha_falta')
                 ->orderByDesc('id')
@@ -176,15 +191,9 @@ class FaltaDisciplinariaController extends Controller {
             ->orderByDesc('anio')
             ->pluck('anio');
 
-        $estados = [
-            1 => 'Por gestionar',
-            2 => 'En descargos',
-            3 => 'Por tomar decisión',
-            4 => 'Primera decisión',
-            5 => 'En apelación',
-            6 => 'Decisión final',
-            0 => 'Desactivada',
-        ];
+        $estados = DisciplinaryWorkflow::stateLabels();
+        $decisionDefinitions = DisciplinaryWorkflow::decisionDefinitions();
+        $workflowEnabled = DisciplinaryWorkflow::enabled();
 
         $acciones = MovimientoProceso::query()
             ->select('accion')
@@ -196,7 +205,9 @@ class FaltaDisciplinariaController extends Controller {
         $editRecord = $editId ? FaltaDisciplinaria::find($editId) : null;
 
         $manageId = session('manage_falta_id') ?? $request->input('gestionar');
-        $manageRecord = $manageId ? FaltaDisciplinaria::with(['descargoDetalles', 'cuestionarios'])->find($manageId) : null;
+        $manageRecord = $manageId
+            ? FaltaDisciplinaria::with($relations)->find($manageId)
+            : null;
 
         return view('faltas_disciplinarias.index', compact(
             'faltas',
@@ -212,6 +223,7 @@ class FaltaDisciplinariaController extends Controller {
             'search',
             'claseFalta',
             'estado',
+            'resultadoFinal',
             'anio',
             'fechaInicio',
             'fechaFin',
@@ -226,7 +238,9 @@ class FaltaDisciplinariaController extends Controller {
             'finalizadas',
             'totalMovimientos',
             'editRecord',
-            'manageRecord'
+            'manageRecord',
+            'decisionDefinitions',
+            'workflowEnabled'
         ));
     }
 
@@ -355,6 +369,10 @@ class FaltaDisciplinariaController extends Controller {
         $data['usuario_id'] = Auth::id();
         $data['estado'] = 1;
 
+        if (DisciplinaryWorkflow::enabled()) {
+            $data['workflow_version'] = DisciplinaryWorkflow::version();
+        }
+
         if ($request->hasFile('pdf_evidencia')) {
             if (!file_exists(public_path('storage/pdfs_faltas'))) {
                 mkdir(public_path('storage/pdfs_faltas'), 0755, true);
@@ -395,9 +413,11 @@ class FaltaDisciplinariaController extends Controller {
             'fecha_hora' => now(),
         ]);
 
-        return redirect()
-            ->route('faltas_disciplinarias.index')
-            ->with('success', 'Falta disciplinaria registrada correctamente.');
+        $redirect = DisciplinaryWorkflow::enabled()
+            ? redirect()->route('faltas_disciplinarias.proceso.citation', $falta->getKey())
+            : redirect()->route('faltas_disciplinarias.index');
+
+        return $redirect->with('success', 'Falta disciplinaria registrada correctamente.');
     }
 
     
@@ -925,6 +945,9 @@ public function generarPDF($id)
 
     return response($pdfOutput)
         ->header('Content-Type', 'application/pdf')
+        ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+        ->header('Pragma', 'no-cache')
+        ->header('Expires', 'Sat, 01 Jan 2000 00:00:00 GMT')
         ->header(
             'Content-Disposition',
             'inline; filename="Falta_' . $proceso->codigo . '.pdf"'
@@ -1160,19 +1183,16 @@ public function mostrarFormularioDescargos($id)
 {
     $search = trim((string) $request->input('search', ''));
     $estado = trim((string) $request->input('estado', ''));
+    $resultadoFinal = DisciplinaryWorkflow::enabled()
+        ? trim((string) $request->input('resultado_final', ''))
+        : '';
     $anio = trim((string) $request->input('anio', ''));
     $fechaInicio = trim((string) $request->input('fecha_inicio', ''));
     $fechaFin = trim((string) $request->input('fecha_fin', ''));
 
-    $estados = [
-        1 => 'Por gestionar',
-        2 => 'En descargos',
-        3 => 'Por tomar decisión',
-        4 => 'Primera decisión',
-        5 => 'En apelación',
-        6 => 'Decisión final',
-        0 => 'Desactivada',
-    ];
+    $estados = DisciplinaryWorkflow::stateLabels();
+    $decisionDefinitions = DisciplinaryWorkflow::decisionDefinitions();
+    $workflowEnabled = DisciplinaryWorkflow::enabled();
 
     $baseQuery = FaltaDisciplinaria::query()
         ->when($estado !== '' && is_numeric($estado), function ($query) use ($estado) {
@@ -1180,6 +1200,36 @@ public function mostrarFormularioDescargos($id)
         }, function ($query) {
             $query->where('estado', '!=', 0);
         })
+        ->when(
+            $resultadoFinal !== ''
+                && array_key_exists($resultadoFinal, $decisionDefinitions),
+            function ($query) use ($resultadoFinal) {
+                if ($resultadoFinal === 'sanction') {
+                    $query->where(function ($resultQuery) {
+                        $resultQuery
+                            ->where(function ($newQuery) {
+                                $newQuery
+                                    ->where('workflow_version', 2)
+                                    ->where('estado', 6)
+                                    ->where('resultado_final', 'sanction');
+                            })
+                            ->orWhere(function ($legacyQuery) {
+                                $legacyQuery
+                                    ->where(function ($versionQuery) {
+                                        $versionQuery
+                                            ->whereNull('workflow_version')
+                                            ->orWhere('workflow_version', 1);
+                                    })
+                                    ->where('sancion', 1);
+                            });
+                    });
+
+                    return;
+                }
+
+                $query->where('resultado_final', $resultadoFinal);
+            }
+        )
         ->when($search !== '', function ($query) use ($search) {
             $query->where(function ($subquery) use ($search) {
                 $subquery->where('nombre_trabajador', 'LIKE', "%{$search}%")
@@ -1227,10 +1277,13 @@ public function mostrarFormularioDescargos($id)
             'registros',
             'search',
             'estado',
+            'resultadoFinal',
             'anio',
             'fechaInicio',
             'fechaFin',
             'estados',
+            'decisionDefinitions',
+            'workflowEnabled',
             'anios',
             'totalFaltas',
             'faltasEnProceso',

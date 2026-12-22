@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Empleado;
 use App\Models\Suspension;
+use App\Support\DisciplinaryWorkflow;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -191,9 +192,34 @@ class SuspensionesController extends Controller
 
     public function buscarFaltasDisciplinariasSuspenciones($cedula)
     {
-        return DB::table('faltas_disciplinarias')
+        $query = DB::table('faltas_disciplinarias')
             ->where('numero_documento_trabajador', $cedula)
-            ->where('sancion', '1')
+            ->where('estado', '!=', 0);
+
+        if (DisciplinaryWorkflow::enabled()) {
+            $query->where(function ($resultQuery) {
+                $resultQuery
+                    ->where(function ($newQuery) {
+                        $newQuery
+                            ->where('workflow_version', 2)
+                            ->where('estado', 6)
+                            ->whereIn('resultado_final', ['sanction', 'suspension']);
+                    })
+                    ->orWhere(function ($legacyQuery) {
+                        $legacyQuery
+                            ->where(function ($versionQuery) {
+                                $versionQuery
+                                    ->whereNull('workflow_version')
+                                    ->orWhere('workflow_version', 1);
+                            })
+                            ->where('sancion', 1);
+                    });
+            });
+        } else {
+            $query->where('sancion', 1);
+        }
+
+        return $query
             ->select('id', 'descripcion_falta', 'fecha_reporte')
             ->get();
     }

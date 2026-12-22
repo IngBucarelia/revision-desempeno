@@ -81,9 +81,9 @@
                     <div class="profile-fact-item" style="grid-column: 1 / -1;">
                         <dt>Documento</dt>
                         <dd>
-                            <a id="view-revision-otrosi-card-link" href="#" target="_blank" rel="noopener" class="table-doc-link">
-                                Abrir otro sí vinculado
-                            </a>
+                            <button id="view-revision-otrosi-card-link" type="button" class="table-doc-link" data-view-otrosi-from-revision hidden>
+                                Ver otro sí vinculado
+                            </button>
                         </dd>
                     </div>
                 </dl>
@@ -309,7 +309,7 @@
     <footer class="corp-dialog-footer corp-dialog-footer--padded">
         <button type="button" class="corp-btn corp-btn--secondary" command="request-close" commandfor="modal-ver-revision" data-close-dialog>Cerrar</button>
         <a id="view-revision-print" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary" hidden>Imprimir PDF</a>
-        <a id="view-revision-otrosi" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary" hidden>Ver otro sí vinculado</a>
+        <button id="view-revision-otrosi" type="button" class="corp-btn corp-btn--secondary" data-view-otrosi-from-revision hidden>Ver otro sí vinculado</button>
         <a id="view-revision-otrosi-pdf" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary" hidden>Imprimir otro sí</a>
         <button id="view-revision-generate-otrosi" type="button" class="corp-btn corp-btn--primary" data-create-otrosi-from-view hidden>
             Generar nuevo otro sí

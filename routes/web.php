@@ -1,6 +1,7 @@
 
 <?php
 use App\Http\Controllers\DeployController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\ArpController;
 use App\Http\Controllers\UserController;
@@ -22,6 +23,7 @@ use App\Http\Controllers\CuestionarioController;
 use App\Http\Controllers\EpsController;
 use App\Http\Controllers\PensionController;
 use App\Http\Controllers\FaltaDisciplinariaController;
+use App\Http\Controllers\DisciplinaryProcessController;
 use App\Http\Controllers\RecordatorioController;
 use App\Http\Controllers\MovimientoProcesoController;
 use App\Http\Controllers\LlamadoAtencionController;
@@ -129,7 +131,7 @@ Route::middleware(['auth'])->group(function () {
     
     
     // rutas de las vistas con permisos de sesion 
-    Route::get('/dashboard', function () {return view('dashboard');});
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/revisiondempeno', function () {
         return redirect()->route('revision_desempeno.index');
     })->name('RevisionDesempeno');
@@ -160,8 +162,6 @@ Route::middleware(['auth'])->group(function () {
     });
 
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
-
-    Route::get('/dashboard', function () { return view('dashboard'); })->name('dashboard');
 
     Route::get('/profile/edit', function () {
         return view('profile.edit');
@@ -272,6 +272,48 @@ Route::middleware(['auth'])->group(function () {
 
     Route::resource('faltas_disciplinarias', FaltaDisciplinariaController::class);
     Route::resource('recordatorios', RecordatorioController::class);
+
+    Route::prefix('faltas-disciplinarias/{id}/proceso')
+        ->name('faltas_disciplinarias.proceso.')
+        ->controller(DisciplinaryProcessController::class)
+        ->group(function () {
+            Route::get('/', 'process')->name('index');
+            Route::get('/citacion', 'citation')->name('citation');
+            Route::post('/citacion/programar', 'scheduleCitation')->name('citation.schedule');
+            Route::post('/citacion/notificar', 'notifyCitation')->name('citation.notify');
+            Route::get(
+                '/citacion/anexos/{attachmentIndex}',
+                'citationAttachment'
+            )->whereNumber('attachmentIndex')->name('citation.attachments.show');
+
+            Route::get('/cuestionario', 'questionnaire')->name('questionnaire');
+            Route::post('/cuestionario', 'createQuestionnaire')->name('questionnaire.create');
+            Route::post('/cuestionario/{cuestionarioId}/preguntas', 'addQuestion')->name('questionnaire.questions');
+            Route::post(
+                '/cuestionario/{cuestionarioId}/preguntas/{pregunta}/actualizar',
+                'updateQuestion'
+            )->name('questionnaire.questions.update');
+            Route::post('/cuestionario/{cuestionarioId}/cerrar', 'closeQuestionnaire')->name('questionnaire.close');
+
+            Route::get('/acta', 'hearing')->name('hearing');
+            Route::post('/acta/borrador', 'saveHearingDraft')->name('hearing.draft');
+            Route::post('/acta/finalizar', 'finalizeHearing')->name('hearing.finalize');
+            Route::post('/acta/actualizar', 'updateHearing')->name('hearing.update');
+
+            Route::get('/decision', 'decision')->name('decision');
+            Route::post('/decision', 'storeDecision')->name('decision.store');
+            Route::post('/decision/actualizar', 'updateDecision')->name('decision.update');
+            Route::post('/apelacion/no-apelo', 'confirmNoAppeal')->name('appeal.no');
+            Route::post('/apelacion', 'storeAppeal')->name('appeal.store');
+            Route::get('/apelacion/anexo', 'appealAttachment')->name('appeal.attachment');
+            Route::post('/apelacion/responder', 'resolveAppeal')->name('appeal.resolve');
+            Route::post('/normalizar', 'normalizeLegacy')->name('normalize');
+        });
+
+    Route::get(
+        '/documentos-disciplinarios/{document}',
+        [DisciplinaryProcessController::class, 'document']
+    )->name('documentos_disciplinarios.show');
     // routes/web.php
 
     // RUTA PARA MOSTRAR EL FORMULARIO (PETICIÓN GET)
