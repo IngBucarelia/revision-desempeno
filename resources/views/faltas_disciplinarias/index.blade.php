@@ -2029,7 +2029,7 @@
         <header class="corp-dialog-header">
             <div>
                 <h1 id="modal-documentos-proceso-title" class="corp-dialog-title">Documentos del proceso</h1>
-                <p id="print-documents-worker" class="corp-hint" style="margin: 0.3rem 0 0;">—</p>
+                <p id="print-documents-worker" style="margin: 0.3rem 0 0; color: #ffffff;">—</p>
             </div>
             <button type="button" class="corp-dialog-close" aria-label="Cerrar ventana" command="request-close" commandfor="modal-documentos-proceso" data-close-dialog>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
