@@ -280,6 +280,7 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/', 'process')->name('index');
             Route::get('/citacion', 'citation')->name('citation');
             Route::post('/citacion/programar', 'scheduleCitation')->name('citation.schedule');
+            Route::post('/citacion/firma', 'uploadCitationSignature')->name('citation.signature');
             Route::post('/citacion/notificar', 'notifyCitation')->name('citation.notify');
             Route::get(
                 '/citacion/anexos/{attachmentIndex}',

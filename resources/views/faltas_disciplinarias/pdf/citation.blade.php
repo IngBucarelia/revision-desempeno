@@ -69,8 +69,8 @@
     }
 
     .citation-letter {
-        font-size: 9.8pt;
-        line-height: 1.42;
+        font-size: 11pt;
+        line-height: 1.5;
     }
 
     .citation-letter p {
@@ -95,6 +95,13 @@
         page-break-inside: avoid;
     }
 
+    .citation-signature-image {
+        display: block;
+        max-width: 180px;
+        max-height: 65px;
+        margin: 8px 0;
+    }
+
     .citation-copy {
         margin-top: 18px;
         font-size: 8.7pt;
@@ -106,8 +113,8 @@
     }
 
     .citation-formulation {
-        font-size: 9.6pt;
-        line-height: 1.38;
+        font-size: 11pt;
+        line-height: 1.5;
         page-break-before: always;
     }
 
@@ -259,7 +266,10 @@
 
         <section class="citation-signature">
             <p>Atentamente,</p>
-            <div style="margin-top: 50px;">
+            @if ($citationSignaturePath ?? null)
+                <img class="citation-signature-image" src="{{ $citationSignaturePath }}" alt="Firma">
+            @endif
+            <div @if (empty($citationSignaturePath)) style="margin-top: 50px;" @endif>
                 <strong>NANCY ELENA ROMERO NARVAEZ</strong><br>
                 Directora de Gestión Humana
             </div>
@@ -361,7 +371,10 @@
 
         <section class="citation-signature">
             <p>Atentamente,</p>
-            <div style="margin-top: 50px;">
+            @if ($citationSignaturePath ?? null)
+                <img class="citation-signature-image" src="{{ $citationSignaturePath }}" alt="Firma">
+            @endif
+            <div @if (empty($citationSignaturePath)) style="margin-top: 50px;" @endif>
                 <strong>NANCY ELENA ROMERO NARVAEZ</strong><br>
                 Directora de Gestión Humana
             </div>

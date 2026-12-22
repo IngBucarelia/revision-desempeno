@@ -447,6 +447,30 @@
             <section class="workflow-stage-card">
                 <h2>Documento de citación y formulación de cargos</h2>
 
+                <div style="margin: 1rem 0;">
+                    <strong>Firma de Nancy Elena Romero Narvaez</strong>
+                    @if (!$citationSigner)
+                        <p class="corp-hint">No se pudo identificar un usuario único para la firmante. Revisa su registro de usuario.</p>
+                    @elseif ($citationSignaturePath)
+                        <div style="margin-top: 0.5rem;">
+                            <img src="{{ asset($citationSigner->firma) }}" alt="Firma registrada de Nancy Elena Romero Narvaez" style="max-width: 180px; max-height: 80px;">
+                        </div>
+                        @if ($currentDocument)
+                            <p class="corp-hint">La firma se incorpora al abrir o descargar la citación, sin modificar el documento guardado ni la notificación.</p>
+                        @endif
+                    @elseif ($citationSigner->is(auth()->user()))
+                        <p class="corp-hint">No tienes una firma disponible. Cárgala para utilizarla en los documentos del sistema.</p>
+                        <form method="POST" action="{{ route('faltas_disciplinarias.proceso.citation.signature', $proceso->id) }}" enctype="multipart/form-data">
+                            @csrf
+                            <label for="citation-signature" class="corp-label">Imagen de la firma (JPG o PNG, máximo 2 MB)</label>
+                            <input id="citation-signature" type="file" name="firma" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required>
+                            <button type="submit" class="corp-btn corp-btn--secondary">Cargar firma</button>
+                        </form>
+                    @else
+                        <p class="corp-hint">La firmante no tiene una firma disponible. Debe ingresar con su usuario y cargarla en este apartado.</p>
+                    @endif
+                </div>
+
                 <div class="workflow-documents">
                     @forelse ($documentos as $documento)
                         <article class="workflow-document">

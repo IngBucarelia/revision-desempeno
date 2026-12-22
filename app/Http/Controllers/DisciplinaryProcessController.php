@@ -16,9 +16,12 @@ use App\Services\DisciplinaryWorkflowService;
 use App\Support\DisciplinaryWorkflow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Throwable;
 
 class DisciplinaryProcessController extends Controller
 {
@@ -71,9 +74,12 @@ class DisciplinaryProcessController extends Controller
     public function citation(int $id)
     {
         $process = $this->readableProcess($id);
+        $signer = $this->citationSigner();
 
         return view('faltas_disciplinarias.workflow.citation', [
             'proceso' => $process,
+            'citationSigner' => $signer,
+            'citationSignaturePath' => $this->citationSignaturePath($signer),
             'legacyDiagnosis' => $this->legacy->diagnose($process),
             'documentos' => $process->documentos()
                 ->where('tipo', 'citation')
@@ -86,6 +92,7 @@ class DisciplinaryProcessController extends Controller
     public function scheduleCitation(Request $request, int $id): RedirectResponse
     {
         $process = $this->readableProcess($id);
+        $signaturePath = $this->citationSignaturePath($this->citationSigner());
         $process = $this->workflow->scheduleHearing(
             $process,
             $this->actor(),
@@ -98,6 +105,7 @@ class DisciplinaryProcessController extends Controller
             ->first();
         $documentData = [
             'citation_template_revision' => DisciplinaryWorkflow::citationTemplateRevision(),
+            'citation_has_signature' => $signaturePath !== null,
         ];
 
         if ($document !== null) {
@@ -106,7 +114,7 @@ class DisciplinaryProcessController extends Controller
                 $this->actor(),
                 $document,
                 'faltas_disciplinarias.pdf.citation',
-                [],
+                ['citationSignaturePath' => $signaturePath],
                 $documentData
             );
         } else {
@@ -115,7 +123,7 @@ class DisciplinaryProcessController extends Controller
                 $this->actor(),
                 'citation',
                 'faltas_disciplinarias.pdf.citation',
-                [],
+                ['citationSignaturePath' => $signaturePath],
                 $documentData
             );
         }
@@ -123,6 +131,41 @@ class DisciplinaryProcessController extends Controller
         return redirect()
             ->route('faltas_disciplinarias.proceso.citation', $process->getKey())
             ->with('success', 'Citación y formulación de cargos guardadas. El documento fue actualizado.');
+    }
+
+    public function uploadCitationSignature(Request $request, int $id): RedirectResponse
+    {
+        $this->readableProcess($id);
+        $signer = $this->citationSigner();
+        abort_unless($signer && $signer->is($this->actor()), 403);
+
+        if ($this->citationSignaturePath($signer) !== null) {
+            return back()->with('error', 'Ya tienes una firma registrada.');
+        }
+
+        $validated = $request->validate([
+            'firma' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+        ], [
+            'firma.required' => 'Selecciona una imagen de tu firma.',
+            'firma.image' => 'La firma debe ser una imagen.',
+            'firma.mimes' => 'La firma debe ser JPG o PNG.',
+            'firma.max' => 'La firma no puede superar los 2 MB.',
+        ]);
+
+        $directory = public_path('storage/firmas');
+        File::ensureDirectoryExists($directory);
+        $filename = $validated['firma']->hashName();
+        $validated['firma']->move($directory, $filename);
+
+        try {
+            $signer->firma = 'storage/firmas/' . $filename;
+            $signer->save();
+        } catch (Throwable $exception) {
+            File::delete($directory . DIRECTORY_SEPARATOR . $filename);
+            throw $exception;
+        }
+
+        return back()->with('success', 'Firma guardada en tu usuario. Se utilizará al abrir o descargar la citación.');
     }
 
     public function notifyCitation(Request $request, int $id): RedirectResponse
@@ -757,6 +800,27 @@ class DisciplinaryProcessController extends Controller
             abort(404);
         }
 
+        if ($document->tipo === 'citation') {
+            $signaturePath = $this->citationSignaturePath($this->citationSigner());
+            $contents = $this->documents->renderCitationCopy($document, $signaturePath);
+            $disposition = $request->boolean('download')
+                ? ResponseHeaderBag::DISPOSITION_ATTACHMENT
+                : ResponseHeaderBag::DISPOSITION_INLINE;
+            $filename = $document->nombre_original ?: basename($path);
+            $fallback = Str::ascii($filename);
+            $headers = new ResponseHeaderBag();
+
+            return response($contents, 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => $headers->makeDisposition(
+                    $disposition,
+                    $filename,
+                    $fallback
+                ),
+                'Cache-Control' => 'private, no-store',
+            ]);
+        }
+
         if ($request->boolean('download')) {
             return response()->download(
                 $path,
@@ -782,6 +846,41 @@ class DisciplinaryProcessController extends Controller
         return FaltaDisciplinaria::query()
             ->with(['descargoDetalles', 'documentos'])
             ->findOrFail($id);
+    }
+
+    private function citationSigner(): ?User
+    {
+        $users = User::query()
+            ->select(['id', 'name', 'cedula', 'firma'])
+            ->get()
+            ->filter(static function (User $user): bool {
+                $name = Str::upper(Str::squish((string) $user->name));
+                $name = strtr($name, ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U']);
+                $cedula = preg_replace('/\D+/', '', (string) $user->cedula);
+
+                return $cedula === '1104124627'
+                    || $name === 'NANCY ELENA ROMERO NARVAEZ';
+            })
+            ->values();
+
+        return $users->count() === 1
+            ? $users->first()
+            : null;
+    }
+
+    private function citationSignaturePath(?User $signer): ?string
+    {
+        if (!$signer || !$signer->firma) {
+            return null;
+        }
+
+        $root = realpath(public_path('storage/firmas'));
+        $path = realpath(public_path($signer->firma));
+
+        return $root !== false && $path !== false && is_file($path)
+            && Str::startsWith($path, $root . DIRECTORY_SEPARATOR)
+            ? $path
+            : null;
     }
 
     private function questionnaireForProcess(

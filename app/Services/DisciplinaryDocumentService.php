@@ -74,6 +74,31 @@ class DisciplinaryDocumentService
         );
     }
 
+    public function renderCitationCopy(
+        DocumentoDisciplinario $document,
+        ?string $signaturePath
+    ): string {
+        $process = FaltaDisciplinaria::query()->findOrFail(
+            $document->falta_disciplinaria_id
+        );
+        $view = data_get(
+            $document->metadata,
+            'view',
+            'faltas_disciplinarias.pdf.citation'
+        );
+
+        $pdf = $this->render(
+            $process,
+            'citation',
+            is_string($view) ? $view : 'faltas_disciplinarias.pdf.citation',
+            ['citationSignaturePath' => $signaturePath],
+            (int) $document->version
+        );
+        $contents = $pdf->output();
+
+        return $this->appendCitationPdfAttachments($process, $contents);
+    }
+
     /**
      * @param array<string, mixed> $data
      * @param array<string, mixed> $metadata

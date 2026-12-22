@@ -6,7 +6,7 @@
     <style>
         @page {
             size: letter portrait;
-            margin: 132px 34px 132px;
+            margin: 172px 96px 156px;
         }
 
         * {
@@ -24,26 +24,25 @@
         .pdf-header,
         .pdf-footer {
             position: fixed;
-            left: 0;
-            right: 0;
-            width: 100%;
+            left: -96px;
+            width: 816px;
         }
 
         .pdf-header {
-            top: -120px;
-            height: 112px;
+            top: -170px;
+            height: 155px;
         }
 
         .pdf-footer {
-            bottom: -120px;
-            height: 112px;
+            bottom: -150px;
+            height: 143px;
         }
 
         .pdf-header img,
         .pdf-footer img {
             display: block;
             width: 100%;
-            height: 112px;
+            height: 100%;
         }
 
         .pdf-document {

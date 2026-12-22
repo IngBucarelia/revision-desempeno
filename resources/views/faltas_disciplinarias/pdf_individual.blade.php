@@ -7,23 +7,27 @@
         body {
             font-family: DejaVu Sans, sans-serif;
             font-size: 10px;
-            margin: 130px 40px 125px 40px;
+            margin: 132px 76px 112px;
         }
         header {
             position: fixed;
-            top: -115px;
+            top: -122px;
             left: 0;
-            right: 0;
-            height: 108px;
+            width: 664px;
+            height: 118px;
         }
         footer {
             position: fixed;
-            bottom: -112px;
+            bottom: -103px;
             left: 0;
-            right: 0;
-            height: 108px;
+            width: 664px;
+            height: 91px;
         }
-        header img, footer img { width: 100%; height: 108px; }
+        header img, footer img {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
         table {
             width: 100%;
             border-collapse: collapse;
@@ -37,13 +41,13 @@
             vertical-align: top;
         }
         .seccion {
-            background-color: #c5e1a5;
+            background-color: #ffffff;
             text-align: center;
             font-weight: bold;
             text-transform: uppercase;
         }
         .sub-titulo {
-            background-color: #f2f2f2;
+            background-color: #ffffff;
             font-weight: bold;
             width: 120px;
         }
@@ -51,11 +55,11 @@
 </head>
 <body>
     <header>
-        <img src="{{ public_path('formato/header.jpg') }}">
+        <img src="{{ public_path('images/encabezado_falta.png') }}">
     </header>
 
     <footer>
-        <img src="{{ public_path('formato/footer.jpg') }}">
+        <img src="{{ public_path('images/footer_falta.png') }}">
     </footer>
 
     @php
@@ -66,7 +70,7 @@
         $resultLabel = $decisionDefinitions[$registro->resultado_final]['label'] ?? 'Pendiente';
     @endphp
 
-    <div class="content" style="margin-top: 45px;">
+    <div class="content">
         {{-- SECCIÓN 1: IDENTIFICACIÓN DEL TRABAJADOR --}}
         <table>
             <tr><td colspan="4" class="seccion">IDENTIFICACIÓN DEL TRABAJADOR</td></tr>

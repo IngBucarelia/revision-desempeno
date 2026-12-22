@@ -138,6 +138,8 @@ Opera mediante una máquina de estados numérica (`estado`):
 
 Incluye además búsqueda por filtros y generación de PDF individual o múltiple (`/faltas/reporte`, `/faltas/reporte/pdf`) y fusión de evidencias PDF con **FPDI**.
 
+En la citación y formulación de cargos se utiliza la firma registrada de la directora de Gestión Humana. Si falta, ella puede cargarla desde la citación; se guarda en su usuario para reutilizarla. Al abrir o descargar cualquier citación, se genera en memoria una copia con el formato actual y la firma, sin modificar el PDF original, el expediente ni su notificación.
+
 ### 5.3. Llamados de Atención y Recordatorios (`LlamadoAtencionController`, `RecordatorioController`)
 
 - Registro validando que el trabajador (`documento`) y quien notifica (`documento_notificacion`) existan en `empleados`.
