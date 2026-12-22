@@ -39,6 +39,18 @@
             border: 1px solid #000;
             padding: 5px;
             vertical-align: top;
+            text-align: left;
+            word-spacing: normal;
+            letter-spacing: normal;
+        }
+        .firma-celda {
+            border: none;
+            text-align: center;
+            vertical-align: top;
+        }
+        .firma-area {
+            height: 62px;
+            text-align: center;
         }
         .seccion {
             background-color: #ffffff;
@@ -151,18 +163,18 @@
         {{-- SECCIÓN 4: FIRMAS --}}
         <table style="border: none;">
             <tr>
-                <td style="border: none; text-align: center;">
-                    @if($registro->firma_empleado)
-                        <img src="{{ public_path($registro->firma_empleado) }}" style="width: 140px; height: 50px;"><br>
-                    @else
-                        <br><br><br>
-                    @endif
+                <td class="firma-celda">
+                    <div class="firma-area">
+                        @if($registro->firma_empleado)
+                            <img src="{{ public_path($registro->firma_empleado) }}" style="width: 140px; height: 50px;">
+                        @endif
+                    </div>
                     __________________________<br>
                     <strong>Firma del Trabajador</strong><br>
                     CC: {{ $registro->numero_documento_trabajador }}
                 </td>
-                <td style="border: none; text-align: center;">
-                    <br><br><br>
+                <td class="firma-celda">
+                    <div class="firma-area"></div>
                     __________________________<br>
                     <strong>Jefe de Área / GH</strong><br>
                     Diligenciado por: {{ $registro->usuario_que_reporta ?? 'Sistema' }}

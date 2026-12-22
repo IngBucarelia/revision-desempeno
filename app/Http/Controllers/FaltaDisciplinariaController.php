@@ -855,7 +855,7 @@ public function desicionfinal($id)
     return view('faltas_disciplinarias.desicionfinal', compact('proceso'));
 }
 
-public function generarPDF($id)
+public function generarPDF(Request $request, $id)
 {
     $proceso = FaltaDisciplinaria::findOrFail($id);
 
@@ -943,6 +943,8 @@ public function generarPDF($id)
         unlink($tempPdf);
     }
 
+    $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
     return response($pdfOutput)
         ->header('Content-Type', 'application/pdf')
         ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
@@ -950,7 +952,7 @@ public function generarPDF($id)
         ->header('Expires', 'Sat, 01 Jan 2000 00:00:00 GMT')
         ->header(
             'Content-Disposition',
-            'inline; filename="Falta_' . $proceso->codigo . '.pdf"'
+            $disposition . '; filename="Falta_' . $proceso->codigo . '.pdf"'
         );
 }
 

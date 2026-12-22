@@ -49,7 +49,9 @@
 
     .falta-text-block p {
         margin: 7px 0 0;
-        text-align: justify;
+        text-align: left;
+        word-spacing: normal;
+        letter-spacing: normal;
         white-space: pre-line;
     }
 
@@ -63,9 +65,21 @@
 
     .falta-signatures td {
         width: 33.33%;
-        padding: 44px 7px 4px;
+        padding: 0 7px 4px;
         border: 0;
         vertical-align: top;
+    }
+
+    .falta-signature-image-area {
+        height: 74px;
+        margin-bottom: 3px;
+        text-align: center;
+    }
+
+    .falta-signature-image {
+        width: auto;
+        height: 70px;
+        max-width: 145px;
     }
 
     .falta-signature-line {
@@ -128,22 +142,26 @@
         <table class="falta-signatures">
             <tr>
                 <td>
-                    @if (!empty($proceso->firma_empleado) && is_file(public_path($proceso->firma_empleado)))
-                        <img
-                            src="{{ public_path($proceso->firma_empleado) }}"
-                            style="max-width: 145px; max-height: 70px; margin-bottom: 4px;"
-                        ><br>
-                    @endif
+                    <div class="falta-signature-image-area">
+                        @if (!empty($proceso->firma_empleado) && is_file(public_path($proceso->firma_empleado)))
+                            <img
+                                class="falta-signature-image"
+                                src="{{ public_path($proceso->firma_empleado) }}"
+                            >
+                        @endif
+                    </div>
                     <div class="falta-signature-line"></div>
                     <strong>Firma del director de área</strong><br>
                     <small>Fecha y hora</small>
                 </td>
                 <td>
+                    <div class="falta-signature-image-area"></div>
                     <div class="falta-signature-line"></div>
                     <strong>Firma de quien reporta el informe</strong><br>
                     <small>Fecha y hora</small>
                 </td>
                 <td>
+                    <div class="falta-signature-image-area"></div>
                     <div class="falta-signature-line"></div>
                     <strong>Firma de quien recibe el informe</strong><br>
                     <small>Fecha y hora</small>

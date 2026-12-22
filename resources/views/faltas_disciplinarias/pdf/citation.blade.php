@@ -97,9 +97,10 @@
 
     .citation-signature-image {
         display: block;
-        max-width: 180px;
-        max-height: 65px;
-        margin: 8px 0;
+        width: auto;
+        height: 110px;
+        max-width: 240px;
+        margin: 4px 0;
     }
 
     .citation-copy {

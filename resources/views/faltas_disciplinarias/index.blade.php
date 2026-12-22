@@ -58,6 +58,43 @@
         $estadoValor = (int) ($falta->estado ?? 1);
         $firstCuestionario = $falta->relationLoaded('cuestionarios') ? $falta->cuestionarios->first() : null;
         $hasDescargoDetalle = $falta->relationLoaded('descargoDetalles') && $falta->descargoDetalles !== null;
+        $documentTypes = config('disciplinary_workflow.document_types', []);
+        $documentOrder = array_flip(array_keys($documentTypes));
+        $printDocuments = collect([
+            [
+                'key' => 'falta',
+                'name' => 'Registro de falta disciplinaria',
+                'date' => optional($falta->created_at)->format('d/m/Y H:i'),
+                'view_url' => route('procesos.imprimir', $falta->id),
+                'download_url' => route('procesos.imprimir', ['id' => $falta->id, 'download' => 1]),
+            ],
+        ]);
+
+        if ($falta->relationLoaded('documentos')) {
+            $printDocuments = $printDocuments->concat(
+                $falta->documentos
+                    ->where('vigente', true)
+                    ->reject(fn ($document) => $document->estado === 'eliminado')
+                    ->sortBy(fn ($document) => $documentOrder[$document->tipo] ?? 99)
+                    ->map(function ($document) use ($documentTypes) {
+                        return [
+                            'key' => 'document-' . $document->id,
+                            'name' => data_get(
+                                $documentTypes,
+                                $document->tipo . '.label',
+                                ucfirst(str_replace('_', ' ', $document->tipo))
+                            ),
+                            'date' => optional($document->fecha_generacion)->format('d/m/Y H:i') ?: 'Fecha no registrada',
+                            'view_url' => route('documentos_disciplinarios.show', $document),
+                            'download_url' => route('documentos_disciplinarios.show', [
+                                'document' => $document,
+                                'download' => 1,
+                            ]),
+                        ];
+                    })
+                    ->values()
+            );
+        }
 
         return [
             'id' => $falta->id,
@@ -101,6 +138,7 @@
             'pdf_evidencia_url' => $falta->pdf_evidencia ? asset($falta->pdf_evidencia) : '',
             'pdf_descargo_url' => $falta->pdf_descargo ? asset($falta->pdf_descargo) : '',
             'pdf_url' => route('procesos.imprimir', $falta->id),
+            'print_documents' => $printDocuments->values()->all(),
             'aviso_url' => route('faltas_disciplinarias.aviso', $falta->id),
             'workflow_url' => route('faltas_disciplinarias.proceso.index', $falta->id),
             'llamados_url' => route('llamados_atencion.index', [
@@ -635,20 +673,20 @@
                                                                         </button>
                                                                     @endif
 
-                                                                    <a
-                                                                        href="{{ route('procesos.imprimir', $faltaPrincipal->id) }}"
-                                                                        target="_blank"
-                                                                        rel="noopener"
+                                                                    <button
+                                                                        type="button"
                                                                         class="table-action-btn table-action-btn--print"
                                                                         aria-label="Imprimir PDF de {{ $faltaPrincipal->nombre_trabajador }}"
-                                                                        title="Imprimir PDF"
+                                                                        title="Ver documentos disponibles"
+                                                                        data-print-documents
+                                                                        data-record='@json($payloadPrincipal)'
                                                                     >
                                                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                                             <path d="M6 9V2h12v7" />
                                                                             <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
                                                                             <rect x="6" y="14" width="12" height="8" rx="1" />
                                                                         </svg>
-                                                                    </a>
+                                                                    </button>
 
                                                                     @if ($canDelete && $estadoPrincipal !== 0)
                                                                         <button
@@ -754,20 +792,20 @@
                                                                                 </button>
                                                                             @endif
 
-                                                                            <a
-                                                                                href="{{ route('procesos.imprimir', $faltaItem->id) }}"
-                                                                                target="_blank"
-                                                                                rel="noopener"
+                                                                            <button
+                                                                                type="button"
                                                                                 class="table-action-btn table-action-btn--print"
                                                                                 aria-label="Imprimir PDF falta #{{ $faltaItem->id }}"
-                                                                                title="Imprimir PDF"
+                                                                                title="Ver documentos disponibles"
+                                                                                data-print-documents
+                                                                                data-record='@json($itemPayload)'
                                                                             >
                                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                                                     <path d="M6 9V2h12v7" />
                                                                                     <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
                                                                                     <rect x="6" y="14" width="12" height="8" rx="1" />
                                                                                 </svg>
-                                                                            </a>
+                                                                            </button>
 
                                                                             @if ($canDelete && $itemEstado !== 0)
                                                                                 <button
@@ -1522,7 +1560,7 @@
 
         <footer class="corp-dialog-footer corp-dialog-footer--padded">
             <button type="button" class="corp-btn corp-btn--secondary" command="request-close" commandfor="modal-ver-falta" data-close-dialog>Cerrar</button>
-            <a id="view-falta-pdf-link" href="#" target="_blank" rel="noopener" class="corp-btn corp-btn--secondary">Imprimir PDF</a>
+            <button type="button" id="view-falta-pdf-link" class="corp-btn corp-btn--secondary" data-print-current>Ver documentos</button>
             <a id="view-falta-aviso-link" href="#" class="corp-btn corp-btn--secondary">Enviar aviso</a>
             @if ($workflowEnabled)
                 <a id="view-falta-process-link" href="#" class="corp-btn corp-btn--secondary">Abrir ficha del proceso</a>
@@ -1982,6 +2020,46 @@
         </dialog>
     @endif
 
+    <dialog
+        id="modal-documentos-proceso"
+        class="corp-dialog corp-dialog--wide"
+        closedby="any"
+        aria-labelledby="modal-documentos-proceso-title"
+    >
+        <header class="corp-dialog-header">
+            <div>
+                <h1 id="modal-documentos-proceso-title" class="corp-dialog-title">Documentos del proceso</h1>
+                <p id="print-documents-worker" class="corp-hint" style="margin: 0.3rem 0 0;">—</p>
+            </div>
+            <button type="button" class="corp-dialog-close" aria-label="Cerrar ventana" command="request-close" commandfor="modal-documentos-proceso" data-close-dialog>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+            </button>
+        </header>
+
+        <div class="corp-dialog-body">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.75rem;">
+                <label style="display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; color: var(--corp-text); cursor: pointer;">
+                    <input id="print-documents-select-all" type="checkbox">
+                    Seleccionar todos
+                </label>
+                <span id="print-documents-count" class="table-pill table-pill--sky">0 documentos</span>
+            </div>
+
+            <div id="print-documents-list" style="display: flex; flex-direction: column; gap: 0.65rem;"></div>
+            <p class="corp-hint" style="margin-top: 0.9rem;">
+                Al descargar varios documentos, el navegador puede solicitar permiso para realizar múltiples descargas.
+            </p>
+        </div>
+
+        <footer class="corp-dialog-footer corp-dialog-footer--padded">
+            <button type="button" class="corp-btn corp-btn--secondary" command="request-close" commandfor="modal-documentos-proceso" data-close-dialog>Cerrar</button>
+            <button type="button" id="print-documents-download-selected" class="corp-btn corp-btn--primary">Descargar seleccionados</button>
+        </footer>
+    </dialog>
+
     {{-- MODAL 7: LLAMADOS DE ATENCIÓN DEL TRABAJADOR --}}
     <dialog
         id="modal-llamados-trabajador"
@@ -2041,6 +2119,7 @@
                 const editDialog = document.getElementById('modal-editar-falta');
                 const manageDialog = document.getElementById('modal-gestionar-falta');
                 const deleteDialog = document.getElementById('modal-eliminar-falta');
+                const printDocumentsDialog = document.getElementById('modal-documentos-proceso');
                 const workerLlamadosDialog = document.getElementById('modal-llamados-trabajador');
 
                 const editForm = document.getElementById('form-editar-falta');
@@ -2065,6 +2144,114 @@
                     dialog.removeAttribute('data-closing');
                     if (!dialog.open) dialog.showModal();
                 };
+
+                const renderPrintDocuments = (data) => {
+                    const list = document.getElementById('print-documents-list');
+                    const selectAll = document.getElementById('print-documents-select-all');
+                    const downloadButton = document.getElementById('print-documents-download-selected');
+                    const documents = Array.isArray(data.print_documents) ? data.print_documents : [];
+                    const subtitle = [
+                        data.nombre_trabajador || 'Trabajador',
+                        data.numero_documento_trabajador ? `Cédula ${data.numero_documento_trabajador}` : '',
+                        data.codigo ? `Proceso #${data.codigo}` : '',
+                    ].filter(Boolean).join(' · ');
+
+                    setText('print-documents-worker', subtitle);
+                    setText('print-documents-count', `${documents.length} ${documents.length === 1 ? 'documento' : 'documentos'}`);
+                    list?.replaceChildren();
+
+                    const updateSelection = () => {
+                        const checkboxes = Array.from(list?.querySelectorAll('[data-print-document]') || []);
+                        const selected = checkboxes.filter((checkbox) => checkbox.checked);
+                        if (selectAll) {
+                            selectAll.checked = checkboxes.length > 0 && selected.length === checkboxes.length;
+                            selectAll.indeterminate = selected.length > 0 && selected.length < checkboxes.length;
+                        }
+                        if (downloadButton) {
+                            downloadButton.disabled = selected.length === 0;
+                            downloadButton.textContent = selected.length
+                                ? `Descargar seleccionados (${selected.length})`
+                                : 'Descargar seleccionados';
+                        }
+                    };
+
+                    documents.forEach((documentItem) => {
+                        const row = document.createElement('article');
+                        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:0.85rem 1rem;border:1px solid rgba(20,72,34,.14);border-radius:14px;background:rgba(255,255,255,.76);';
+
+                        const info = document.createElement('label');
+                        info.style.cssText = 'display:flex;align-items:flex-start;gap:.7rem;min-width:0;cursor:pointer;';
+                        const checkbox = document.createElement('input');
+                        checkbox.type = 'checkbox';
+                        checkbox.dataset.printDocument = documentItem.key || '';
+                        checkbox.dataset.downloadUrl = documentItem.download_url || '';
+                        checkbox.style.marginTop = '0.25rem';
+                        checkbox.addEventListener('change', updateSelection);
+                        const copy = document.createElement('span');
+                        const name = document.createElement('strong');
+                        name.style.cssText = 'display:block;color:var(--corp-text);';
+                        name.textContent = documentItem.name || 'Documento';
+                        const date = document.createElement('small');
+                        date.style.cssText = 'display:block;margin-top:.18rem;color:var(--corp-text-muted);';
+                        date.textContent = documentItem.date || 'Fecha no registrada';
+                        copy.append(name, date);
+                        info.append(checkbox, copy);
+
+                        const actions = document.createElement('div');
+                        actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:.45rem;flex-shrink:0;';
+                        const viewLink = document.createElement('a');
+                        viewLink.href = documentItem.view_url || '#';
+                        viewLink.target = '_blank';
+                        viewLink.rel = 'noopener';
+                        viewLink.className = 'corp-btn corp-btn--secondary';
+                        viewLink.textContent = 'Ver';
+                        const downloadLink = document.createElement('a');
+                        downloadLink.href = documentItem.download_url || '#';
+                        downloadLink.className = 'corp-btn corp-btn--primary';
+                        downloadLink.textContent = 'Descargar';
+                        actions.append(viewLink, downloadLink);
+                        row.append(info, actions);
+                        list?.appendChild(row);
+                    });
+
+                    if (selectAll) {
+                        selectAll.disabled = documents.length === 0;
+                        selectAll.checked = false;
+                        selectAll.indeterminate = false;
+                        selectAll.onchange = () => {
+                            list?.querySelectorAll('[data-print-document]').forEach((checkbox) => {
+                                checkbox.checked = selectAll.checked;
+                            });
+                            updateSelection();
+                        };
+                    }
+                    updateSelection();
+                    return documents.length > 0;
+                };
+
+                const openPrintDocuments = (data) => {
+                    if (renderPrintDocuments(data)) {
+                        openDialog(printDocumentsDialog);
+                    }
+                };
+
+                document.getElementById('print-documents-download-selected')?.addEventListener('click', () => {
+                    const selected = Array.from(
+                        document.querySelectorAll('#print-documents-list [data-print-document]:checked')
+                    );
+
+                    selected.forEach((checkbox) => {
+                        const url = checkbox.dataset.downloadUrl;
+                        if (!url) return;
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.download = '';
+                        link.style.display = 'none';
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                    });
+                });
 
                 const setText = (id, value) => {
                     const element = document.getElementById(id);
@@ -2164,9 +2351,6 @@
                     setText('view-falta-respondio', data.respondio_apelacion === 1 ? 'Sí' : (data.respondio_apelacion === 0 ? 'No' : '—'));
                     setText('view-falta-comentario-apelacion', data.comentario_apelacion);
                     setText('view-falta-respuesta-apelacion', data.respuesta_apelacion);
-
-                    const pdfLink = document.getElementById('view-falta-pdf-link');
-                    if (pdfLink) pdfLink.href = data.pdf_url || '#';
 
                     const avisoLink = document.getElementById('view-falta-aviso-link');
                     if (avisoLink) avisoLink.href = data.aviso_url || '#';
@@ -2392,6 +2576,19 @@
                 createLookupBtn?.addEventListener('click', lookupEmpleado);
 
                 document.addEventListener('click', (event) => {
+                    const printDocumentsButton = event.target.closest('[data-print-documents]');
+                    if (printDocumentsButton) {
+                        openPrintDocuments(parseJsonAttr(printDocumentsButton.dataset.record));
+                        return;
+                    }
+
+                    const printCurrentButton = event.target.closest('[data-print-current]');
+                    if (printCurrentButton && currentViewData) {
+                        viewDialog?.close();
+                        openPrintDocuments(currentViewData);
+                        return;
+                    }
+
                     const toggleCasesBtn = event.target.closest('[data-toggle-cases]');
                     if (toggleCasesBtn) {
                         const key = toggleCasesBtn.dataset.toggleCases;
