@@ -202,7 +202,13 @@ class RevisionDesempenoController extends Controller
         $puedeAsignarSst = in_array($roleId, [1, 2, 4, 10, 12, 13], true);
 
         $empleadosGestionHumana = $canCreate
-            ? User::query()->where('role_id', 2)->orderBy('name')->get()
+            ? User::query()
+                ->where(function ($query) {
+                    $query->where('role_id', 2)
+                        ->orWhere('email', 'nromero@bucarelia.com.co');
+                })
+                ->orderBy('name')
+                ->get()
             : collect();
 
         $jefesResponsables = $canCreate
@@ -824,8 +830,10 @@ class RevisionDesempenoController extends Controller
 
         $empleados = Empleado::all();
 
-        // Obtener únicamente empleados cuyo role_id = 2
-        $empleadosGestionHumana = User::where('role_id', 2)->get();
+        $empleadosGestionHumana = User::where(function ($query) {
+            $query->where('role_id', 2)
+                ->orWhere('email', 'nromero@bucarelia.com.co');
+        })->get();
         $jefe = User::whereIn('role_id', [4,5,7,10,11,13,2,1])->get();
 
 
@@ -1443,7 +1451,10 @@ public function editGH($id)
 
         $empleados = Empleado::all();
 
-        $empleadosGestionHumana = User::where('role_id', 2)->get();
+        $empleadosGestionHumana = User::where(function ($query) {
+            $query->where('role_id', 2)
+                ->orWhere('email', 'nromero@bucarelia.com.co');
+        })->get();
 
         $jefe = User::whereIn('role_id', [4,5,7,10,11,13])->get();
         $sst = User::where('role_id', 13)->get();
