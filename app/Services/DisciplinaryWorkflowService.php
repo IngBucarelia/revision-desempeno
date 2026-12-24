@@ -713,6 +713,98 @@ class DisciplinaryWorkflowService
     }
 
     /**
+     * @param array<int, int> $processIds
+     * @param array<string, mixed> $data
+     */
+    public function finalizeHistorically(
+        User $actor,
+        array $processIds,
+        array $data
+    ): int {
+        $validated = Validator::make($data, [
+            'decision_final' => ['required', 'string', Rule::in(DisciplinaryWorkflow::decisionKeys())],
+            'fecha_decision_final' => ['required', 'date'],
+            'motivo_cierre_masivo' => ['required', 'string', 'max:3000'],
+        ], [
+            'decision_final.required' => 'Selecciona la decisión final que se aplicará.',
+            'fecha_decision_final.required' => 'Selecciona la fecha de decisión final.',
+            'motivo_cierre_masivo.required' => 'Explica el motivo del cierre masivo.',
+        ])->validate();
+
+        $this->ensureEnabledAndReady($actor, 'manage');
+        $ids = array_values(array_unique(array_map('intval', $processIds)));
+        $finalDate = Carbon::parse($validated['fecha_decision_final']);
+        $reason = trim((string) $validated['motivo_cierre_masivo']);
+
+        return DB::transaction(function () use ($actor, $ids, $validated, $finalDate, $reason): int {
+            $processes = FaltaDisciplinaria::query()
+                ->whereIn('id', $ids)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            if ($processes->count() !== count($ids)) {
+                throw ValidationException::withMessages([
+                    'faltas' => 'Una o más faltas seleccionadas ya no están disponibles.',
+                ]);
+            }
+
+            foreach ($processes as $process) {
+                if (! in_array((int) $process->estado, [1, 2, 3, 4, 5], true)) {
+                    throw ValidationException::withMessages([
+                        'faltas' => 'La selección contiene una falta que ya está finalizada o desactivada.',
+                    ]);
+                }
+            }
+
+            foreach ($processes as $process) {
+                $previousState = (int) $process->estado;
+                $decision = (string) $validated['decision_final'];
+
+                $this->applyDecisionFlags(
+                    $process,
+                    $decision,
+                    (bool) $process->compromiso,
+                    $decision !== 'close_without_sanction' && (bool) $process->llamado_atencion
+                );
+
+                $process->decision_principal = $decision;
+                $process->resultado_final = $decision;
+                $process->motivo_cierre = $reason;
+                $process->fecha_primera_decision = $process->fecha_primera_decision ?: $finalDate;
+                $process->fecha_decision_final = $finalDate;
+                $process->fecha_limite_apelacion = null;
+                $process->comentarios_gestion_humana = $process->comentarios_gestion_humana ?: $reason;
+                $process->estado = 6;
+                $process->workflow_version = DisciplinaryWorkflow::version();
+
+                if ($previousState < 4) {
+                    $process->apelo = 0;
+                }
+
+                if ($previousState === 5) {
+                    $process->respondio_apelacion = 1;
+                    $process->respuesta_apelacion = $process->respuesta_apelacion ?: $reason;
+                    $process->fecha_respuesta_apelacion = $process->fecha_respuesta_apelacion ?: $finalDate;
+                }
+
+                $process->save();
+
+                $this->recordMovement(
+                    $process,
+                    $actor,
+                    $previousState,
+                    6,
+                    'Cierre masivo a decisión final',
+                    $reason
+                );
+            }
+
+            return $processes->count();
+        });
+    }
+
+    /**
      * @param callable(FaltaDisciplinaria): void $mutation
      */
     private function transition(

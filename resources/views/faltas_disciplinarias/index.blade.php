@@ -3,6 +3,7 @@
     $createBag = $viewErrors->getBag('create');
     $editBag = $viewErrors->getBag('edit');
     $manageBag = $viewErrors->getBag('manage');
+    $bulkFinalizationBag = $viewErrors->getBag('bulk_finalization');
 
     $openCreateModal = $createBag->any() || request()->boolean('nuevo');
     $openEditModal = $editRecord && ($editBag->any() || request()->filled('editar'));
@@ -161,6 +162,71 @@
         <link rel="stylesheet" href="{{ asset('css/module-crud.css') }}?v={{ filemtime(public_path('css/module-crud.css')) }}">
         <link rel="stylesheet" href="{{ asset('css/fix-filters.css') }}?v={{ filemtime(public_path('css/fix-filters.css')) }}">
         <script src="{{ asset('js/server-filters.js') }}?v={{ filemtime(public_path('js/server-filters.js')) }}" defer></script>
+        <style>
+            .bulk-finalization-toolbar {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                gap: 0.75rem;
+                align-items: center;
+                margin-bottom: 0.75rem;
+            }
+            .bulk-finalization-actions {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: flex-end;
+                gap: 0.5rem;
+            }
+            .bulk-finalization-list {
+                max-height: 330px;
+                overflow: auto;
+                border: 1px solid rgba(15, 71, 32, 0.16);
+                border-radius: 14px;
+                background: #fff;
+            }
+            .bulk-finalization-table {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 0.85rem;
+            }
+            .bulk-finalization-table th {
+                position: sticky;
+                top: 0;
+                z-index: 1;
+                padding: 0.7rem;
+                background: #edf5ef;
+                color: #164b2c;
+                text-align: left;
+            }
+            .bulk-finalization-table td {
+                padding: 0.65rem 0.7rem;
+                border-top: 1px solid rgba(15, 71, 32, 0.1);
+                vertical-align: middle;
+            }
+            .bulk-finalization-table input[type="checkbox"] {
+                width: 1rem;
+                height: 1rem;
+                accent-color: #0f7a3d;
+            }
+            .bulk-finalization-summary {
+                display: flex;
+                justify-content: space-between;
+                gap: 1rem;
+                margin: 0.75rem 0;
+                color: #475569;
+                font-size: 0.9rem;
+            }
+            .bulk-finalization-row[hidden] {
+                display: none;
+            }
+            @media (max-width: 720px) {
+                .bulk-finalization-toolbar {
+                    grid-template-columns: 1fr;
+                }
+                .bulk-finalization-actions {
+                    justify-content: flex-start;
+                }
+            }
+        </style>
     @endpush
 
     <x-appbar section="Procesos Disciplinarios" title="Faltas Disciplinarias" />
@@ -207,6 +273,20 @@
                                 <line x1="12" y1="3" x2="12" y2="15" />
                             </svg>
                             <span>Importar CSV / Excel</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="module-hero-cta module-hero-cta--secondary"
+                            command="show-modal"
+                            commandfor="modal-finalizar-faltas-masivamente"
+                            data-open-dialog="modal-finalizar-faltas-masivamente"
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 11l3 3L22 4" />
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                            </svg>
+                            <span>Pasar a decisión final</span>
                         </button>
 
                         <a
@@ -1798,6 +1878,207 @@
         </dialog>
     @endif
 
+    {{-- MODAL 5: PASAR HISTÓRICOS A DECISIÓN FINAL --}}
+    @if ($canManage)
+        @php
+            $selectedBulkFinalization = collect(old('faltas', []))
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        @endphp
+
+        <dialog
+            id="modal-finalizar-faltas-masivamente"
+            class="corp-dialog corp-dialog--wide"
+            closedby="any"
+            aria-labelledby="modal-finalizar-faltas-title"
+            @if ($bulkFinalizationBag->any()) data-auto-open="true" @endif
+        >
+            <header class="corp-dialog-header">
+                <h1 id="modal-finalizar-faltas-title" class="corp-dialog-title">Pasar faltas a decisión final</h1>
+                <button type="button" class="corp-dialog-close" aria-label="Cerrar ventana" command="request-close" commandfor="modal-finalizar-faltas-masivamente" data-close-dialog>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                </button>
+            </header>
+
+            <form
+                id="form-finalizar-faltas-masivamente"
+                class="corp-dialog-body"
+                method="POST"
+                action="{{ route('faltas_disciplinarias.finalize-massively') }}"
+                data-module-form
+                aria-labelledby="modal-finalizar-faltas-title"
+            >
+                @csrf
+
+                @if ($bulkFinalizationBag->any())
+                    <div class="corp-dialog-server-errors" role="alert">
+                        <strong>No se pudo realizar el cierre masivo:</strong>
+                        <ul>
+                            @foreach ($bulkFinalizationBag->all() as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                <div class="import-guide" style="margin-bottom: 1rem;">
+                    <h2 class="import-guide-title">Cierre histórico de procesos pendientes</h2>
+                    <p class="corp-hint" style="margin: 0;">
+                        Selecciona las faltas que ya terminaron en la realidad. La decisión y la fecha indicadas se aplicarán a todas las seleccionadas, se dejarán en estado <strong>Decisión final</strong> y cada cambio quedará registrado en movimientos.
+                    </p>
+                </div>
+
+                @if ($bulkFinalizationCandidates === [])
+                    <div class="module-empty-state" style="padding: 2rem 1rem;">
+                        <h3>No hay faltas pendientes por finalizar</h3>
+                        <p>Todos los procesos activos ya se encuentran en Decisión final.</p>
+                    </div>
+                @else
+                    <div class="bulk-finalization-toolbar">
+                        <div class="module-search">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                <circle cx="11" cy="11" r="7" />
+                                <line x1="16.5" y1="16.5" x2="21" y2="21" />
+                            </svg>
+                            <input
+                                id="bulk-finalization-search"
+                                type="search"
+                                class="module-search-input"
+                                placeholder="Buscar por nombre, cédula, código o clase"
+                                autocomplete="off"
+                            >
+                        </div>
+                        <div class="bulk-finalization-actions">
+                            <button id="bulk-select-visible" type="button" class="corp-btn corp-btn--secondary">Seleccionar visibles</button>
+                            <button id="bulk-clear-selection" type="button" class="corp-btn corp-btn--secondary">Limpiar selección</button>
+                        </div>
+                    </div>
+
+                    <div class="bulk-finalization-list" tabindex="0" role="region" aria-labelledby="bulk-finalization-results-caption">
+                        <table class="bulk-finalization-table">
+                            <caption id="bulk-finalization-results-caption" class="visually-hidden">
+                                Faltas pendientes disponibles para cierre masivo
+                            </caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" style="width: 42px;">
+                                        <input id="bulk-select-master" type="checkbox" aria-label="Seleccionar todos los resultados visibles">
+                                    </th>
+                                    <th scope="col">Proceso</th>
+                                    <th scope="col">Empleado</th>
+                                    <th scope="col">Falta</th>
+                                    <th scope="col">Estado actual</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bulk-finalization-results">
+                                @foreach ($bulkFinalizationCandidates as $candidate)
+                                    @php
+                                        $candidateSearch = mb_strtolower(trim(implode(' ', [
+                                            $candidate['codigo'],
+                                            $candidate['documento'],
+                                            $candidate['nombre'],
+                                            $candidate['labor'],
+                                            $candidate['clase'],
+                                        ])));
+                                    @endphp
+                                    <tr class="bulk-finalization-row" data-bulk-search="{{ $candidateSearch }}">
+                                        <td>
+                                            <input
+                                                type="checkbox"
+                                                name="faltas[]"
+                                                value="{{ $candidate['id'] }}"
+                                                data-bulk-candidate
+                                                aria-label="Seleccionar proceso {{ $candidate['codigo'] }}"
+                                                @checked(in_array((int) $candidate['id'], $selectedBulkFinalization, true))
+                                            >
+                                        </td>
+                                        <td>
+                                            <strong>{{ $candidate['codigo'] }}</strong><br>
+                                            <span class="table-mono">{{ $candidate['fecha'] }}</span>
+                                        </td>
+                                        <td>
+                                            <strong>{{ $candidate['nombre'] }}</strong><br>
+                                            <span class="table-mono">C.C. {{ $candidate['documento'] }}</span>
+                                        </td>
+                                        <td>
+                                            {{ $candidate['clase'] ?: 'Sin clase' }}<br>
+                                            <span class="corp-hint">{{ $candidate['labor'] ?: 'Labor no registrada' }}</span>
+                                        </td>
+                                        <td>
+                                            <span class="table-pill {{ $estadoBadgeClass[$candidate['estado']] ?? 'table-pill--slate' }}">
+                                                {{ $candidate['estado_label'] }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                                <tr id="bulk-finalization-empty" hidden>
+                                    <td colspan="5" style="padding: 1.25rem; text-align: center;">
+                                        No se encontraron procesos con ese criterio.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="bulk-finalization-summary" aria-live="polite">
+                        <span id="bulk-finalization-visible">{{ count($bulkFinalizationCandidates) }} procesos disponibles</span>
+                        <strong id="bulk-finalization-count">0 seleccionados</strong>
+                    </div>
+
+                    <div class="corp-form-row">
+                        <div class="corp-field">
+                            <label for="bulk-decision-final" class="corp-label">Decisión final <span aria-hidden="true">*</span></label>
+                            <select id="bulk-decision-final" name="decision_final" class="corp-select" required>
+                                <option value="">Selecciona una decisión</option>
+                                @foreach ($decisionDefinitions as $decisionKey => $decisionDefinition)
+                                    <option value="{{ $decisionKey }}" @selected(old('decision_final') === $decisionKey)>
+                                        {{ $decisionDefinition['label'] }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="corp-field">
+                            <label for="bulk-final-date" class="corp-label">Fecha de decisión final <span aria-hidden="true">*</span></label>
+                            <input
+                                id="bulk-final-date"
+                                type="date"
+                                name="fecha_decision_final"
+                                class="corp-input"
+                                value="{{ old('fecha_decision_final', date('Y-m-d')) }}"
+                                required
+                            >
+                        </div>
+                    </div>
+
+                    <div class="corp-field" style="margin-top: 0.75rem;">
+                        <label for="bulk-final-reason" class="corp-label">Motivo del cierre masivo <span aria-hidden="true">*</span></label>
+                        <textarea
+                            id="bulk-final-reason"
+                            name="motivo_cierre_masivo"
+                            class="corp-textarea"
+                            rows="3"
+                            maxlength="3000"
+                            placeholder="Ej: Regularización de procesos históricos ya concluidos antes de la implementación del flujo actual."
+                            required
+                        >{{ old('motivo_cierre_masivo') }}</textarea>
+                    </div>
+                @endif
+
+                <footer class="corp-dialog-footer">
+                    <button type="button" class="corp-btn corp-btn--secondary" command="request-close" commandfor="modal-finalizar-faltas-masivamente" data-close-dialog>Cancelar</button>
+                    @if ($bulkFinalizationCandidates !== [])
+                        <button id="bulk-finalization-submit" type="submit" class="corp-btn corp-btn--primary" disabled>
+                            Pasar seleccionadas a decisión final
+                        </button>
+                    @endif
+                </footer>
+            </form>
+        </dialog>
+    @endif
+
     {{-- MODAL 5: IMPORTAR FALTAS DISCIPLINARIAS --}}
     @if ($canManage)
         <dialog
@@ -2125,11 +2406,117 @@
                 const editForm = document.getElementById('form-editar-falta');
                 const manageForm = document.getElementById('form-gestionar-falta');
                 const deleteForm = document.getElementById('form-eliminar-falta');
+                const bulkForm = document.getElementById('form-finalizar-faltas-masivamente');
 
                 const editTemplate = editForm?.dataset.actionTemplate || '';
                 const deleteTemplate = deleteForm?.dataset.actionTemplate || '';
 
                 let currentViewData = @json($managePayload);
+
+                const normalizeSearchText = (value) => String(value || '')
+                    .toLocaleLowerCase('es')
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '');
+
+                if (bulkForm) {
+                    const bulkRows = Array.from(bulkForm.querySelectorAll('.bulk-finalization-row'));
+                    const bulkCandidates = Array.from(bulkForm.querySelectorAll('[data-bulk-candidate]'));
+                    const searchInput = document.getElementById('bulk-finalization-search');
+                    const masterCheckbox = document.getElementById('bulk-select-master');
+                    const selectVisibleButton = document.getElementById('bulk-select-visible');
+                    const clearButton = document.getElementById('bulk-clear-selection');
+                    const visibleLabel = document.getElementById('bulk-finalization-visible');
+                    const countLabel = document.getElementById('bulk-finalization-count');
+                    const submitButton = document.getElementById('bulk-finalization-submit');
+                    const emptyRow = document.getElementById('bulk-finalization-empty');
+
+                    const syncBulkSelection = () => {
+                        const selected = bulkCandidates.filter((checkbox) => checkbox.checked);
+                        const visible = bulkRows.filter((row) => !row.hidden);
+                        const visibleCandidates = visible
+                            .map((row) => row.querySelector('[data-bulk-candidate]'))
+                            .filter(Boolean);
+                        const selectedVisible = visibleCandidates.filter((checkbox) => checkbox.checked);
+
+                        if (masterCheckbox) {
+                            masterCheckbox.checked = visibleCandidates.length > 0
+                                && selectedVisible.length === visibleCandidates.length;
+                            masterCheckbox.indeterminate = selectedVisible.length > 0
+                                && selectedVisible.length < visibleCandidates.length;
+                        }
+
+                        if (countLabel) {
+                            countLabel.textContent = `${selected.length} seleccionado${selected.length === 1 ? '' : 's'}`;
+                        }
+                        if (submitButton) {
+                            submitButton.disabled = selected.length === 0;
+                        }
+                    };
+
+                    const filterBulkRows = () => {
+                        const term = normalizeSearchText(searchInput?.value || '');
+                        let visibleCount = 0;
+
+                        bulkRows.forEach((row) => {
+                            const matches = !term
+                                || normalizeSearchText(row.dataset.bulkSearch).includes(term);
+                            row.hidden = !matches;
+                            if (matches) visibleCount += 1;
+                        });
+
+                        if (emptyRow) {
+                            emptyRow.hidden = visibleCount !== 0;
+                        }
+                        if (visibleLabel) {
+                            visibleLabel.textContent = term
+                                ? `${visibleCount} de ${bulkRows.length} procesos visibles`
+                                : `${bulkRows.length} procesos disponibles`;
+                        }
+
+                        syncBulkSelection();
+                    };
+
+                    searchInput?.addEventListener('input', filterBulkRows);
+                    masterCheckbox?.addEventListener('change', () => {
+                        bulkRows
+                            .filter((row) => !row.hidden)
+                            .forEach((row) => {
+                                const checkbox = row.querySelector('[data-bulk-candidate]');
+                                if (checkbox) checkbox.checked = masterCheckbox.checked;
+                            });
+                        syncBulkSelection();
+                    });
+                    selectVisibleButton?.addEventListener('click', () => {
+                        bulkRows
+                            .filter((row) => !row.hidden)
+                            .forEach((row) => {
+                                const checkbox = row.querySelector('[data-bulk-candidate]');
+                                if (checkbox) checkbox.checked = true;
+                            });
+                        syncBulkSelection();
+                    });
+                    clearButton?.addEventListener('click', () => {
+                        bulkCandidates.forEach((checkbox) => {
+                            checkbox.checked = false;
+                        });
+                        syncBulkSelection();
+                    });
+                    bulkCandidates.forEach((checkbox) => {
+                        checkbox.addEventListener('change', syncBulkSelection);
+                    });
+                    bulkForm.addEventListener('submit', (event) => {
+                        const selectedCount = bulkCandidates.filter((checkbox) => checkbox.checked).length;
+                        const decisionSelect = document.getElementById('bulk-decision-final');
+                        const decisionLabel = decisionSelect?.selectedOptions?.[0]?.textContent?.trim() || '';
+                        const message = `Vas a pasar ${selectedCount} proceso${selectedCount === 1 ? '' : 's'} a Decisión final con "${decisionLabel}". Esta acción quedará registrada. ¿Deseas continuar?`;
+
+                        if (!window.confirm(message)) {
+                            event.preventDefault();
+                        }
+                    });
+
+                    filterBulkRows();
+                }
 
                 const parseJsonAttr = (raw) => {
                     try {

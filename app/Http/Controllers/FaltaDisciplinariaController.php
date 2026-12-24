@@ -23,8 +23,11 @@ use App\Mail\CustomEmail;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\FaltaDisciplinariaCreada;
 use App\Models\Descargo;
+use App\Services\DisciplinaryWorkflowService;
 use App\Support\DisciplinaryWorkflow;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class FaltaDisciplinariaController extends Controller {
 
@@ -194,6 +197,39 @@ class FaltaDisciplinariaController extends Controller {
         $estados = DisciplinaryWorkflow::stateLabels();
         $decisionDefinitions = DisciplinaryWorkflow::decisionDefinitions();
         $workflowEnabled = DisciplinaryWorkflow::enabled();
+        $bulkFinalizationCandidates = DisciplinaryWorkflow::roleCan(
+            (int) (Auth::user()->role_id ?? 0),
+            'manage'
+        )
+            ? FaltaDisciplinaria::query()
+                ->whereIn('estado', [1, 2, 3, 4, 5])
+                ->orderByDesc('fecha_falta')
+                ->orderByDesc('id')
+                ->get([
+                    'id',
+                    'codigo',
+                    'numero_documento_trabajador',
+                    'nombre_trabajador',
+                    'labor',
+                    'clase_falta',
+                    'fecha_falta',
+                    'estado',
+                ])
+                ->map(fn (FaltaDisciplinaria $falta) => [
+                    'id' => $falta->id,
+                    'codigo' => $falta->codigo ?: $falta->id,
+                    'documento' => $falta->numero_documento_trabajador,
+                    'nombre' => $falta->nombre_trabajador,
+                    'labor' => $falta->labor,
+                    'clase' => $falta->clase_falta,
+                    'fecha' => $falta->fecha_falta
+                        ? Carbon::parse($falta->fecha_falta)->format('d/m/Y')
+                        : '—',
+                    'estado' => (int) $falta->estado,
+                    'estado_label' => $estados[(int) $falta->estado] ?? 'Desconocido',
+                ])
+                ->all()
+            : [];
 
         $acciones = MovimientoProceso::query()
             ->select('accion')
@@ -240,8 +276,52 @@ class FaltaDisciplinariaController extends Controller {
             'editRecord',
             'manageRecord',
             'decisionDefinitions',
+            'bulkFinalizationCandidates',
             'workflowEnabled'
         ));
+    }
+
+    public function finalizeMassively(
+        Request $request,
+        DisciplinaryWorkflowService $workflow
+    ) {
+        $validated = $request->validateWithBag('bulk_finalization', [
+            'faltas' => ['required', 'array', 'min:1', 'max:1000'],
+            'faltas.*' => ['required', 'integer', 'distinct'],
+            'decision_final' => [
+                'required',
+                'string',
+                Rule::in(DisciplinaryWorkflow::decisionKeys()),
+            ],
+            'fecha_decision_final' => ['required', 'date'],
+            'motivo_cierre_masivo' => ['required', 'string', 'max:3000'],
+        ], [
+            'faltas.required' => 'Selecciona al menos una falta.',
+            'faltas.min' => 'Selecciona al menos una falta.',
+            'faltas.max' => 'Solo puedes finalizar hasta 1000 faltas por operación.',
+            'faltas.*.integer' => 'La selección contiene una falta no válida.',
+            'faltas.*.distinct' => 'No repitas faltas en la selección.',
+            'decision_final.required' => 'Selecciona la decisión final.',
+            'fecha_decision_final.required' => 'Selecciona la fecha de decisión final.',
+            'motivo_cierre_masivo.required' => 'Indica el motivo del cierre masivo.',
+        ]);
+
+        try {
+            $total = $workflow->finalizeHistorically(
+                Auth::user(),
+                $validated['faltas'],
+                $validated
+            );
+        } catch (ValidationException $exception) {
+            return redirect()
+                ->back()
+                ->withErrors($exception->errors(), 'bulk_finalization')
+                ->withInput();
+        }
+
+        return redirect()
+            ->route('faltas_disciplinarias.index', ['estado' => 6])
+            ->with('success', "{$total} faltas fueron pasadas a Decisión final.");
     }
 
     public function enDescargos(Request $request)

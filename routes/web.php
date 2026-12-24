@@ -271,6 +271,10 @@ Route::middleware(['auth'])->group(function () {
     
 
     Route::resource('faltas_disciplinarias', FaltaDisciplinariaController::class);
+    Route::post(
+        '/faltas-disciplinarias/finalizar-masivo',
+        [FaltaDisciplinariaController::class, 'finalizeMassively']
+    )->name('faltas_disciplinarias.finalize-massively');
     Route::resource('recordatorios', RecordatorioController::class);
 
     Route::prefix('faltas-disciplinarias/{id}/proceso')
