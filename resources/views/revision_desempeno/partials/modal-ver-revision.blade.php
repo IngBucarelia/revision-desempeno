@@ -25,10 +25,6 @@
                 <h3 class="profile-group-title">Información general</h3>
                 <dl class="profile-dl">
                     <div class="profile-fact-item">
-                        <dt>ID revisión</dt>
-                        <dd id="view-revision-id" class="table-mono">—</dd>
-                    </div>
-                    <div class="profile-fact-item">
                         <dt>Cédula</dt>
                         <dd id="view-revision-cedula" class="table-mono">—</dd>
                     </div>

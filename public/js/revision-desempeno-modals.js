@@ -240,7 +240,6 @@
         setText('view-revision-subtitle', subtitleParts.join(' · '));
         setStagePill('view-revision-stage', data);
 
-        setText('view-revision-id', data.id);
         setText('view-revision-cedula', data.cedula);
         setText('view-revision-cargo', data.cargo);
         setText('view-revision-fecha-solicitud', formatDate(data.fecha_solicitud));

@@ -51,7 +51,7 @@ class RevisionDesempenoController extends Controller
         $allowedStages = array_keys(array_filter($stageAccess));
 
         $scope = RevisionDesempeno::query()
-            ->with(['empleado', 'otrosisActivos'])
+            ->with(['empleado.otrosisActivos', 'otrosisActivos'])
             ->where('status', '!=', 0);
 
         if (! $canSeeAll) {
@@ -238,7 +238,7 @@ class RevisionDesempenoController extends Controller
 
         if ($puedeEditarAuto && $autoOpenId) {
             $revisionPendiente = RevisionDesempeno::query()
-                ->with(['empleado', 'otrosisActivos'])
+                ->with(['empleado.otrosisActivos', 'otrosisActivos'])
                 ->find($autoOpenId);
 
             if ($revisionPendiente && $revisionPendiente->etapaActual() === $autoOpenStage) {
@@ -262,7 +262,7 @@ class RevisionDesempenoController extends Controller
 
         if ($canCreate && $autoOpenOtrosiId) {
             $revisionParaOtrosi = RevisionDesempeno::query()
-                ->with(['empleado', 'otrosisActivos'])
+                ->with(['empleado.otrosisActivos', 'otrosisActivos'])
                 ->where('status', '!=', 0)
                 ->find($autoOpenOtrosiId);
 
@@ -415,6 +415,7 @@ class RevisionDesempenoController extends Controller
             ? $revision->empleado
             : $revision->empleado()->first();
         $otrosi = $revision->otroSiActivo();
+        $fechaTerminacion = $empleado?->fechaTerminacionVigente() ?: $revision->fecha_vencimiento;
 
         $links = [
             'faltas' => $revision->faltas_disciplinarias
@@ -467,9 +468,9 @@ class RevisionDesempenoController extends Controller
             'cargo' => $revision->cargo,
             'fecha_solicitud' => $formatearFecha($revision->fecha_solicitud),
             'fecha_ingreso' => $formatearFecha($empleado?->fecha_ingreso ?: $revision->fecha_ingreso),
-            'fecha_terminacion' => $formatearFecha($empleado?->fecha_terminacion),
+            'fecha_terminacion' => $formatearFecha($fechaTerminacion),
             'prorrogas' => $revision->prorrogas,
-            'fecha_vencimiento' => $formatearFecha($revision->fecha_vencimiento),
+            'fecha_vencimiento' => $formatearFecha($fechaTerminacion),
             'etapa' => $etapa,
             'etapa_label' => $revision->etapaEtiqueta(),
             'etapa_class' => $etapaClass,
@@ -530,7 +531,7 @@ class RevisionDesempenoController extends Controller
                 'empleado_documento' => $empleado?->codigo ?? $revision->cedula,
                 'periodo' => 'Tres (03) meses',
                 'fecha_renovacion' => $formatearFecha(
-                    $revision->fecha_vencimiento ?: $empleado?->fecha_terminacion
+                    $fechaTerminacion ?: $revision->fecha_vencimiento
                 ),
                 'numero_prorrogas' => max(1, ((int) $revision->prorrogas) + 1),
             ],
@@ -1671,7 +1672,7 @@ public function editGH($id)
             $this->autorizarCreacion();
 
             $revision = RevisionDesempeno::query()
-                ->with(['empleado', 'otrosisActivos'])
+                ->with(['empleado.otrosisActivos', 'otrosisActivos'])
                 ->where('status', '!=', 0)
                 ->findOrFail($id);
 
