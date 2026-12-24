@@ -170,21 +170,47 @@
                 align-items: center;
                 margin-bottom: 0.75rem;
             }
+            .bulk-finalization-search-wrap {
+                position: relative;
+                min-width: 0;
+            }
+            .bulk-finalization-search-icon {
+                position: absolute;
+                inset-inline-start: 0.85rem;
+                inset-block-start: 50%;
+                width: 18px;
+                height: 18px;
+                color: #64748b;
+                pointer-events: none;
+                translate: 0 -50%;
+            }
+            .bulk-finalization-search-input {
+                width: 100%;
+                min-height: 42px;
+                padding-inline-start: 2.5rem;
+            }
             .bulk-finalization-actions {
                 display: flex;
                 flex-wrap: wrap;
                 justify-content: flex-end;
                 gap: 0.5rem;
             }
+            .bulk-finalization-actions .corp-btn {
+                min-height: 40px;
+                padding: 0.5rem 0.85rem;
+                white-space: nowrap;
+            }
             .bulk-finalization-list {
-                max-height: 330px;
+                max-height: min(330px, 38dvh);
                 overflow: auto;
                 border: 1px solid rgba(15, 71, 32, 0.16);
                 border-radius: 14px;
                 background: #fff;
+                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
             }
             .bulk-finalization-table {
                 width: 100%;
+                min-width: 720px;
                 border-collapse: collapse;
                 font-size: 0.85rem;
             }
@@ -196,11 +222,15 @@
                 background: #edf5ef;
                 color: #164b2c;
                 text-align: left;
+                box-shadow: 0 1px 0 rgba(15, 71, 32, 0.1);
             }
             .bulk-finalization-table td {
                 padding: 0.65rem 0.7rem;
                 border-top: 1px solid rgba(15, 71, 32, 0.1);
                 vertical-align: middle;
+            }
+            .bulk-finalization-table tbody tr:not(#bulk-finalization-empty):hover {
+                background: #f8fbf9;
             }
             .bulk-finalization-table input[type="checkbox"] {
                 width: 1rem;
@@ -215,8 +245,35 @@
                 color: #475569;
                 font-size: 0.9rem;
             }
+            .bulk-finalization-summary strong {
+                color: #0f5132;
+            }
             .bulk-finalization-row[hidden] {
                 display: none;
+            }
+            #modal-finalizar-faltas-masivamente {
+                width: min(1080px, calc(100vw - 2rem));
+            }
+            #modal-finalizar-faltas-masivamente .corp-dialog-body {
+                gap: 0.8rem;
+            }
+            #modal-finalizar-faltas-masivamente .bulk-finalization-intro {
+                padding: 0.8rem 1rem;
+                background: linear-gradient(135deg, #f0fdf4, #f8fafc);
+            }
+            #modal-finalizar-faltas-masivamente .bulk-finalization-intro p {
+                margin: 0;
+                line-height: 1.5;
+            }
+            #modal-finalizar-faltas-masivamente .corp-dialog-footer {
+                position: sticky;
+                bottom: -1.25rem;
+                z-index: 3;
+                margin: 0 -1.35rem -1.25rem;
+                padding: 0.9rem 1.35rem 1rem;
+                border-top: 1px solid rgba(15, 71, 32, 0.12);
+                background: rgba(255, 255, 255, 0.97);
+                backdrop-filter: blur(8px);
             }
             @media (max-width: 720px) {
                 .bulk-finalization-toolbar {
@@ -224,6 +281,9 @@
                 }
                 .bulk-finalization-actions {
                     justify-content: flex-start;
+                }
+                #modal-finalizar-faltas-masivamente .bulk-finalization-actions .corp-btn {
+                    flex: 1 1 auto;
                 }
             }
         </style>
@@ -1924,9 +1984,9 @@
                     </div>
                 @endif
 
-                <div class="import-guide" style="margin-bottom: 1rem;">
+                <div class="import-guide bulk-finalization-intro">
                     <h2 class="import-guide-title">Cierre histórico de procesos pendientes</h2>
-                    <p class="corp-hint" style="margin: 0;">
+                    <p class="corp-hint">
                         Selecciona las faltas que ya terminaron en la realidad. La decisión y la fecha indicadas se aplicarán a todas las seleccionadas, se dejarán en estado <strong>Decisión final</strong> y cada cambio quedará registrado en movimientos.
                     </p>
                 </div>
@@ -1938,15 +1998,15 @@
                     </div>
                 @else
                     <div class="bulk-finalization-toolbar">
-                        <div class="module-search">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <div class="bulk-finalization-search-wrap">
+                            <svg class="bulk-finalization-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                                 <circle cx="11" cy="11" r="7" />
                                 <line x1="16.5" y1="16.5" x2="21" y2="21" />
                             </svg>
                             <input
                                 id="bulk-finalization-search"
                                 type="search"
-                                class="module-search-input"
+                                class="module-filter-input bulk-finalization-search-input"
                                 placeholder="Buscar por nombre, cédula, código o clase"
                                 autocomplete="off"
                             >
