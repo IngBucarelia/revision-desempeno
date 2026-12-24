@@ -76,6 +76,11 @@
             </div>
         </dl>
 
+        <div id="gh-edit-gestacion-alert" class="corp-note" role="status" hidden>
+            <strong>Gestación activa registrada.</strong>
+            <span id="gh-edit-gestacion-detail">—</span>
+        </div>
+
         <article class="profile-group-card">
             <h3 class="profile-group-title">Historial disciplinario</h3>
             <dl class="profile-dl">

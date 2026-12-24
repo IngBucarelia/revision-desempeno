@@ -82,6 +82,47 @@
             font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
             font-size: 13px;
         }
+        .logs {
+            margin-top: 22px;
+            border-top: 1px solid #e5e7eb;
+            padding-top: 18px;
+        }
+        .logs-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 10px;
+        }
+        .logs-head h2 {
+            margin: 0;
+            font-size: 15px;
+        }
+        .logs-meta {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+            gap: 8px;
+            margin-bottom: 10px;
+            padding: 10px 12px;
+            border: 1px solid #dbeafe;
+            border-radius: 8px;
+            background: #eff6ff;
+            color: #1e3a5f;
+            font-size: 12px;
+        }
+        .logs-meta strong {
+            display: block;
+            margin-bottom: 2px;
+            color: #1d4ed8;
+            text-transform: uppercase;
+        }
+        .logs pre {
+            max-height: 480px;
+            overflow: auto;
+            white-space: pre-wrap;
+            line-height: 1.45;
+        }
     </style>
 </head>
 <body>
@@ -134,6 +175,33 @@
                 <pre>{{ $step['output'] }}</pre>
             </div>
         @endforeach
+
+        <section class="logs" aria-labelledby="laravel-logs-title">
+            <div class="logs-head">
+                <h2 id="laravel-logs-title">Logs Laravel</h2>
+                <span class="badge badge-info">Últimas 50 líneas</span>
+            </div>
+
+            @if ($laravelLog['available'])
+                <div class="logs-meta">
+                    <div>
+                        <strong>Archivo</strong>
+                        {{ $laravelLog['filename'] }}
+                    </div>
+                    <div>
+                        <strong>Última modificación</strong>
+                        {{ $laravelLog['modified_at'] }}
+                    </div>
+                    <div>
+                        <strong>Última fecha registrada</strong>
+                        {{ $laravelLog['latest_entry_at'] ?? 'Sin fecha identificable' }}
+                    </div>
+                </div>
+                <pre>{{ implode(PHP_EOL, $laravelLog['lines']) }}</pre>
+            @else
+                <pre>No fue posible encontrar un archivo de log Laravel legible.</pre>
+            @endif
+        </section>
     </div>
 </body>
 </html>

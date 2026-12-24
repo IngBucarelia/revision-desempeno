@@ -246,7 +246,7 @@
         setText('view-revision-fecha-terminacion', formatDate(data.fecha_terminacion));
         setText('view-revision-prorrogas', data.prorrogas);
         setText('view-revision-fecha-vencimiento', formatDate(data.fecha_vencimiento));
-        setText('view-revision-responsable', data.responsable);
+        setText('view-revision-gh-responsable', data.responsable_gh);
         setText('view-revision-jefe-responsable', data.jefe_responsable);
 
         setText('view-revision-faltas', data.faltas_disciplinarias ?? 0);
@@ -585,6 +585,16 @@
                 'gh-edit-firma-empty',
                 data.gh_firma_url || currentUserSignatureUrl
             );
+            const gestacionAlert = document.getElementById('gh-edit-gestacion-alert');
+            const gestacionDetail = document.getElementById('gh-edit-gestacion-detail');
+            if (gestacionAlert) {
+                gestacionAlert.hidden = !data.gestacion;
+            }
+            if (gestacionDetail) {
+                gestacionDetail.textContent = data.gestacion
+                    ? `Beneficiaria: ${data.gestacion.nombre_esposa || '—'} · Soporte: ${data.gestacion.fecha_documento || '—'}`
+                    : '—';
+            }
             refreshGhCounters(data);
         }
 
@@ -748,6 +758,31 @@
 
     const createForm = document.getElementById('form-crear-revision');
     const createCedula = document.getElementById('create-revision-cedula');
+    const currentYear = new Date().getFullYear();
+    const configureContractDate = (field, hint, value) => {
+        if (!field) {
+            return;
+        }
+
+        const normalizedValue = String(value || '').slice(0, 10);
+        const match = normalizedValue.match(/^(\d{4})-/);
+        const editable = Boolean(match && Number(match[1]) !== currentYear);
+
+        field.value = normalizedValue;
+        field.readOnly = !editable;
+        if (hint) {
+            hint.hidden = !editable;
+        }
+    };
+    const createIngreso = document.getElementById('create-revision-fecha-ingreso');
+    const createTerminacion = document.getElementById('create-revision-fecha-terminacion');
+    const createIngresoHint = document.getElementById('create-revision-fecha-ingreso-hint');
+    const createTerminacionHint = document.getElementById('create-revision-fecha-terminacion-hint');
+    const createGestacionAlert = document.getElementById('create-revision-gestacion-alert');
+    const createGestacionDetail = document.getElementById('create-revision-gestacion-detail');
+
+    configureContractDate(createIngreso, createIngresoHint, createIngreso?.value);
+    configureContractDate(createTerminacion, createTerminacionHint, createTerminacion?.value);
 
     createCedula?.addEventListener('change', function () {
         const documento = this.value.trim();
@@ -769,8 +804,9 @@
                 if (data.status !== 'found') {
                     if (nameField) nameField.value = '';
                     if (cargoField) cargoField.value = '';
-                    if (ingresoField) ingresoField.value = '';
-                    if (terminacionField) terminacionField.value = '';
+                    configureContractDate(ingresoField, createIngresoHint, '');
+                    configureContractDate(terminacionField, createTerminacionHint, '');
+                    if (createGestacionAlert) createGestacionAlert.hidden = true;
                     alert('El usuario no existe. Por favor crea primero el empleado.');
                     return;
                 }
@@ -778,8 +814,24 @@
                 if (createCedula) createCedula.value = data.empleado.codigo ?? documento;
                 if (nameField) nameField.value = data.empleado.nombre ?? '';
                 if (cargoField) cargoField.value = data.empleado.labor ?? '';
-                if (ingresoField) ingresoField.value = data.empleado.fecha_ingreso ?? '';
-                if (terminacionField) terminacionField.value = data.empleado.fecha_terminacion ?? '';
+                configureContractDate(
+                    ingresoField,
+                    createIngresoHint,
+                    data.empleado.fecha_ingreso
+                );
+                configureContractDate(
+                    terminacionField,
+                    createTerminacionHint,
+                    data.empleado.fecha_terminacion
+                );
+                if (createGestacionAlert) {
+                    createGestacionAlert.hidden = !data.gestacion;
+                }
+                if (createGestacionDetail) {
+                    createGestacionDetail.textContent = data.gestacion
+                        ? `Beneficiaria: ${data.gestacion.nombre_esposa || '—'} · Soporte: ${formatDate(data.gestacion.fecha_documento)}`
+                        : '—';
+                }
             })
             .catch(() => {});
 
@@ -812,6 +864,13 @@
                 prorrogasLink.removeAttribute('href');
                 prorrogasLink.hidden = true;
             }
+            if (createGestacionAlert) {
+                createGestacionAlert.hidden = true;
+            }
+            window.setTimeout(() => {
+                configureContractDate(createIngreso, createIngresoHint, createIngreso?.value);
+                configureContractDate(createTerminacion, createTerminacionHint, createTerminacion?.value);
+            });
         });
     }
 

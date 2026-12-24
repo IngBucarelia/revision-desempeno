@@ -36,11 +36,13 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Fecha Ingreso</label>
-                                <input type="text" name="fecha_ingreso" class="form-control" readonly>
+                                <input id="create-fecha-ingreso" type="date" name="fecha_ingreso" class="form-control" readonly>
+                                <small id="create-fecha-ingreso-hint" class="text-success" hidden>Fecha de otro año: puedes actualizarla.</small>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Fecha Terminación</label>
-                                <input type="text" name="fecha_terminacion" class="form-control" readonly>
+                                <input id="create-fecha-terminacion" type="date" name="fecha_terminacion" class="form-control" readonly>
+                                <small id="create-fecha-terminacion-hint" class="text-success" hidden>Fecha de otro año: puedes actualizarla.</small>
                             </div>
 
                             <div class="col-md-4">
@@ -94,6 +96,11 @@
                             </div>
                         </div>
 
+                        <div id="create-gestacion-alert" class="alert alert-warning mt-3" role="status" hidden>
+                            <strong>Gestación activa registrada.</strong>
+                            <span id="create-gestacion-detail">—</span>
+                        </div>
+
                         <div class="d-flex gap-3 mt-5 justify-content-center">
                             <button type="submit" class="btn btn-success btn-lg px-5">💾 Guardar y Continuar</button>
                             <button type="button" onclick="window.location='{{ url()->previous() }}'" class="btn btn-outline-danger btn-lg px-5">Cancelar</button>
@@ -121,6 +128,17 @@
         .btn-success { background: #2e7d32 !important; border: none; }
     </style>
         <script>
+            const currentYear = new Date().getFullYear();
+            const configureContractDate = (field, hint, value) => {
+                if (!field) return;
+                const normalizedValue = String(value || '').slice(0, 10);
+                const match = normalizedValue.match(/^(\d{4})-/);
+                const editable = Boolean(match && Number(match[1]) !== currentYear);
+                field.value = normalizedValue;
+                field.readOnly = !editable;
+                hint.hidden = !editable;
+            };
+
             document.querySelector('input[name="cedula"]').addEventListener('change', function () {
             const documento = this.value;
 
@@ -132,8 +150,23 @@
                         document.querySelector('input[name="cedula"]').value = data.empleado.codigo;
                         document.querySelector('input[name="nombre_trabajador"]').value = data.empleado.nombre;
                         document.querySelector('input[name="cargo"]').value = data.empleado.labor ?? '';
-                        document.querySelector('input[name="fecha_ingreso"]').value = data.empleado.fecha_ingreso;
-                        document.querySelector('input[name="fecha_terminacion"]').value = data.empleado.fecha_terminacion;
+                        configureContractDate(
+                            document.getElementById('create-fecha-ingreso'),
+                            document.getElementById('create-fecha-ingreso-hint'),
+                            data.empleado.fecha_ingreso
+                        );
+                        configureContractDate(
+                            document.getElementById('create-fecha-terminacion'),
+                            document.getElementById('create-fecha-terminacion-hint'),
+                            data.empleado.fecha_terminacion
+                        );
+
+                        const gestacionAlert = document.getElementById('create-gestacion-alert');
+                        const gestacionDetail = document.getElementById('create-gestacion-detail');
+                        gestacionAlert.hidden = !data.gestacion;
+                        if (data.gestacion) {
+                            gestacionDetail.textContent = `Beneficiaria: ${data.gestacion.nombre_esposa || '—'} · Soporte: ${data.gestacion.fecha_documento || '—'}`;
+                        }
                     } else {
                         alert('El usuario no existe. Por favor crear empleado.');
                         window.location.href = '/empleados/create';

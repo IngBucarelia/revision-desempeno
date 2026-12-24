@@ -40,7 +40,105 @@ class DeployController extends Controller
         }
 
         return response()
-            ->view('deploy.result', ['result' => $result], $statusCode);
+            ->view('deploy.result', [
+                'result' => $result,
+                'laravelLog' => $this->latestLaravelLog(),
+            ], $statusCode);
+    }
+
+    /**
+     * @return array{available: bool, filename: string|null, modified_at: string|null, latest_entry_at: string|null, lines: array<int, string>}
+     */
+    private function latestLaravelLog(int $limit = 50): array
+    {
+        $logFiles = array_filter(
+            glob(storage_path('logs/laravel*.log')) ?: [],
+            static fn (string $path): bool => is_file($path) && is_readable($path)
+        );
+
+        if ($logFiles === []) {
+            return [
+                'available' => false,
+                'filename' => null,
+                'modified_at' => null,
+                'latest_entry_at' => null,
+                'lines' => [],
+            ];
+        }
+
+        usort(
+            $logFiles,
+            static fn (string $a, string $b): int => (filemtime($b) <=> filemtime($a))
+                ?: strcmp($b, $a)
+        );
+
+        $logFile = $logFiles[0];
+        $lines = $this->tailFileLines($logFile, $limit);
+        $latestEntryAt = null;
+
+        foreach (array_reverse($lines) as $line) {
+            if (preg_match('/^\[([0-9]{4}-[0-9]{2}-[0-9]{2}[^\]]*)\]/', $line, $matches)) {
+                $latestEntryAt = $matches[1];
+                break;
+            }
+        }
+
+        return [
+            'available' => true,
+            'filename' => basename($logFile),
+            'modified_at' => date('d/m/Y H:i:s', (int) filemtime($logFile)),
+            'latest_entry_at' => $latestEntryAt,
+            'lines' => $lines,
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function tailFileLines(string $path, int $limit): array
+    {
+        $handle = fopen($path, 'rb');
+
+        if ($handle === false) {
+            return [];
+        }
+
+        try {
+            fseek($handle, 0, SEEK_END);
+            $position = (int) ftell($handle);
+            $buffer = '';
+
+            while ($position > 0 && substr_count($buffer, "\n") <= $limit) {
+                $readSize = min(8192, $position);
+                $position -= $readSize;
+                fseek($handle, $position);
+                $chunk = fread($handle, $readSize);
+
+                if ($chunk === false) {
+                    break;
+                }
+
+                $buffer = $chunk . $buffer;
+            }
+
+            if ($position > 0) {
+                $firstNewLine = strpos($buffer, "\n");
+
+                if ($firstNewLine !== false) {
+                    $buffer = substr($buffer, $firstNewLine + 1);
+                }
+            }
+
+            $lines = preg_split('/\r\n|\n|\r/', $buffer) ?: [];
+
+            if ($lines !== [] && end($lines) === '') {
+                array_pop($lines);
+            }
+
+            return array_slice($lines, -$limit);
+        } finally {
+            fclose($handle);
+        }
     }
 
     /**

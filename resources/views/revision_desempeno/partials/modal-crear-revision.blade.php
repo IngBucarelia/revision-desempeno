@@ -82,13 +82,20 @@
         <div class="corp-form-row">
             <div class="corp-field">
                 <label for="create-revision-fecha-ingreso" class="corp-label">Fecha de ingreso</label>
-                <input id="create-revision-fecha-ingreso" type="text" name="fecha_ingreso" class="corp-input" value="{{ old('fecha_ingreso') }}" readonly>
+                <input id="create-revision-fecha-ingreso" type="date" name="fecha_ingreso" class="corp-input" value="{{ old('fecha_ingreso') }}" readonly>
+                <p id="create-revision-fecha-ingreso-hint" class="corp-hint" hidden>Fecha de otro año: puedes actualizarla.</p>
             </div>
 
             <div class="corp-field">
                 <label for="create-revision-fecha-terminacion" class="corp-label">Fecha de terminación</label>
-                <input id="create-revision-fecha-terminacion" type="text" name="fecha_terminacion" class="corp-input" value="{{ old('fecha_terminacion') }}" readonly>
+                <input id="create-revision-fecha-terminacion" type="date" name="fecha_terminacion" class="corp-input" value="{{ old('fecha_terminacion') }}" readonly>
+                <p id="create-revision-fecha-terminacion-hint" class="corp-hint" hidden>Fecha de otro año: puedes actualizarla.</p>
             </div>
+        </div>
+
+        <div id="create-revision-gestacion-alert" class="corp-note" role="status" hidden>
+            <strong>Gestación activa registrada.</strong>
+            <span id="create-revision-gestacion-detail">—</span>
         </div>
 
         <div class="corp-form-row">

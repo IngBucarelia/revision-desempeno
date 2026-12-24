@@ -478,7 +478,7 @@
                     <div tabindex="0" role="region" aria-labelledby="revision-table-caption" class="module-table-wrapper">
                         <table
                             class="module-table module-table--compact"
-                            style="--col-label-2: 'Etapa'; --col-label-3: 'Responsable actual'; --col-label-4: 'Jefe responsable'; --col-label-5: 'Fecha solicitud'; --col-label-6: 'Actualizado'; --col-label-7: 'Cumple'; --col-label-8: 'Acciones';"
+                            style="--col-label-2: 'Etapa'; --col-label-3: 'GH responsable'; --col-label-4: 'Jefe responsable'; --col-label-5: 'Fecha solicitud'; --col-label-6: 'Actualizado'; --col-label-7: 'Cumple'; --col-label-8: 'Acciones';"
                         >
                             <caption id="revision-table-caption" class="visually-hidden">
                                 Listado de revisiones de desempeño
@@ -487,7 +487,7 @@
                                 <tr>
                                     <th scope="col">Empleado</th>
                                     <th scope="col">Etapa</th>
-                                    <th scope="col">Responsable actual</th>
+                                    <th scope="col">GH responsable</th>
                                     <th scope="col">Jefe responsable</th>
                                     <th scope="col">Fecha solicitud</th>
                                     <th scope="col">Actualizado</th>
@@ -507,16 +507,8 @@
                                             ->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))
                                             ->implode('') ?: 'R';
 
-                                        $responsableId = match ($etapaKey) {
-                                            'gh' => $revision->asignado_gh,
-                                            'jefe' => $revision->jefe,
-                                            'sst' => $revision->asignado_sst,
-                                            'gerencia' => $revision->asignado_gerencia,
-                                            default => null,
-                                        };
-
-                                        $responsable = $responsableId
-                                            ? ($responsables[$responsableId] ?? 'Usuario #' . $responsableId)
+                                        $ghResponsable = $revision->asignado_gh
+                                            ? ($responsables[$revision->asignado_gh] ?? 'Usuario #' . $revision->asignado_gh)
                                             : 'Sin asignar';
                                         $jefeResponsable = $revision->jefe
                                             ? ($responsables[$revision->jefe] ?? 'Usuario #' . $revision->jefe)
@@ -550,7 +542,7 @@
                                         </td>
 
                                         <td>
-                                            <span class="module-cell-ellipsis" title="{{ $responsable }}">{{ $responsable }}</span>
+                                            <span class="module-cell-ellipsis" title="{{ $ghResponsable }}">{{ $ghResponsable }}</span>
                                         </td>
 
                                         <td>

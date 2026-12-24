@@ -380,9 +380,20 @@ class EmpleadoController extends Controller
         $empleado = Empleado::where('codigo', $documento)->first();
 
         if ($empleado) {
+            $gestacion = \App\Models\EstadoGestacion::query()
+                ->where('cedula', $empleado->codigo)
+                ->where('activo', true)
+                ->where('caso', '!=', 'NACIO')
+                ->latest('id')
+                ->first();
+
             return response()->json([
                 'status' => 'found',
-                'empleado' => $empleado
+                'empleado' => $empleado,
+                'gestacion' => $gestacion ? [
+                    'nombre_esposa' => $gestacion->nombre_esposa,
+                    'fecha_documento' => $gestacion->fecha_documento,
+                ] : null,
             ]);
         } else {
             return response()->json(['status' => 'not_found']);

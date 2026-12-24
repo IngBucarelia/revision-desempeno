@@ -53,8 +53,8 @@
                         <dd id="view-revision-fecha-vencimiento" class="table-mono">—</dd>
                     </div>
                     <div class="profile-fact-item">
-                        <dt>Responsable actual</dt>
-                        <dd id="view-revision-responsable">—</dd>
+                        <dt>GH responsable</dt>
+                        <dd id="view-revision-gh-responsable">—</dd>
                     </div>
                     <div class="profile-fact-item">
                         <dt>Jefe responsable</dt>

@@ -416,6 +416,12 @@ class RevisionDesempenoController extends Controller
             : $revision->empleado()->first();
         $otrosi = $revision->otroSiActivo();
         $fechaTerminacion = $empleado?->fechaTerminacionVigente() ?: $revision->fecha_vencimiento;
+        $gestacion = \App\Models\EstadoGestacion::query()
+            ->where('cedula', $cedula)
+            ->where('activo', true)
+            ->where('caso', '!=', 'NACIO')
+            ->latest('id')
+            ->first();
 
         $links = [
             'faltas' => $revision->faltas_disciplinarias
@@ -487,6 +493,10 @@ class RevisionDesempenoController extends Controller
             'responsable_gerencia' => $revision->asignado_gerencia
                 ? ($responsables[$revision->asignado_gerencia] ?? 'Usuario #' . $revision->asignado_gerencia)
                 : 'Sin asignar',
+            'gestacion' => $gestacion ? [
+                'nombre_esposa' => $gestacion->nombre_esposa,
+                'fecha_documento' => $formatearFecha($gestacion->fecha_documento),
+            ] : null,
             'asignado_gh' => $revision->asignado_gh,
             'jefe' => $revision->jefe,
             'asignado_sst' => $revision->asignado_sst,
@@ -791,7 +801,10 @@ class RevisionDesempenoController extends Controller
     {
         $this->autorizarCreacion();
 
-        $request->validate([
+        $validated = $request->validate([
+            'cedula' => 'required|string|exists:empleados,codigo',
+            'fecha_ingreso' => 'nullable|date',
+            'fecha_terminacion' => 'nullable|date',
             'asignado_gh' => 'required|integer|exists:users,id',
             'jefe' => 'required|integer|exists:users,id',
             'asignado_sst' => 'required|integer|exists:users,id',
@@ -801,6 +814,43 @@ class RevisionDesempenoController extends Controller
 
         $data = $request->all();
         $data['estado'] = RevisionDesempeno::ESTADO_GH;
+        $empleado = Empleado::query()
+            ->where('codigo', $validated['cedula'])
+            ->firstOrFail();
+        $currentYear = (int) now()->year;
+
+        if (
+            $empleado->fecha_ingreso
+            && Carbon::parse($empleado->fecha_ingreso)->year !== $currentYear
+            && !empty($validated['fecha_ingreso'])
+        ) {
+            $empleado->fecha_ingreso = $validated['fecha_ingreso'];
+        }
+
+        if (
+            $empleado->fecha_terminacion
+            && Carbon::parse($empleado->fecha_terminacion)->year !== $currentYear
+            && !empty($validated['fecha_terminacion'])
+        ) {
+            $empleado->fecha_terminacion = $validated['fecha_terminacion'];
+        }
+
+        if ($empleado->fecha_terminacion && $empleado->fecha_ingreso) {
+            $fechaIngreso = Carbon::parse($empleado->fecha_ingreso);
+            $fechaTerminacion = Carbon::parse($empleado->fecha_terminacion);
+
+            if ($fechaTerminacion->lt($fechaIngreso)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'fecha_terminacion' => 'La fecha de terminación no puede ser anterior a la fecha de ingreso.',
+                ]);
+            }
+        }
+
+        if ($empleado->isDirty()) {
+            $empleado->save();
+        }
+
+        $data['fecha_ingreso'] = $empleado->fecha_ingreso;
 
         $revision = RevisionDesempeno::create($data);
 
