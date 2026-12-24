@@ -61,8 +61,8 @@ class RevisionDesempenoController extends Controller
                         $gh->where('asignado_gh', $userId);
                         $this->applyEtapaCondition($gh, RevisionDesempeno::ESTADO_GH);
                     })->orWhere(function ($jefe) use ($userId) {
-                        $jefe->where('jefe', $userId)
-                            ->where('created_at', '>=', now()->subDays(365));
+                        $jefe->where('jefe', $userId);
+                        $this->applyEtapaCondition($jefe, RevisionDesempeno::ESTADO_JEFE);
                     })->orWhere(function ($terminadas) {
                         $terminadas->where('estado', RevisionDesempeno::ESTADO_TERMINADO)
                             ->orWhereIn('gerencia_cumple', ['Si', 'si', 'No', 'no']);
@@ -75,13 +75,13 @@ class RevisionDesempenoController extends Controller
 
                     if ($roleId === 13) {
                         $query->orWhere(function ($jefe) use ($userId) {
-                            $jefe->where('jefe', $userId)
-                                ->where('created_at', '>=', now()->subDays(365));
+                            $jefe->where('jefe', $userId);
+                            $this->applyEtapaCondition($jefe, RevisionDesempeno::ESTADO_JEFE);
                         });
                     }
                 } elseif (in_array($roleId, [4, 10], true)) {
-                    $query->where('jefe', $userId)
-                        ->where('created_at', '>=', now()->subDays(365));
+                    $query->where('jefe', $userId);
+                    $this->applyEtapaCondition($query, RevisionDesempeno::ESTADO_JEFE);
                 } elseif ($roleId === 5) {
                     $this->applyEtapaCondition($query, RevisionDesempeno::ESTADO_GERENCIA);
                 }
@@ -241,7 +241,7 @@ class RevisionDesempenoController extends Controller
                 ->with(['empleado.otrosisActivos', 'otrosisActivos'])
                 ->find($autoOpenId);
 
-            if ($revisionPendiente && $revisionPendiente->etapaActual() === $autoOpenStage) {
+            if ($revisionPendiente && $revisionPendiente->etapaPendiente($autoOpenStage)) {
                 $autoOpenRecord = array_merge(
                     $this->revisionPayload($revisionPendiente, $responsables, $canCreate),
                     ['can_edit' => true]
@@ -475,6 +475,18 @@ class RevisionDesempenoController extends Controller
             'etapa_label' => $revision->etapaEtiqueta(),
             'etapa_class' => $etapaClass,
             'responsable' => $responsable,
+            'responsable_gh' => $revision->asignado_gh
+                ? ($responsables[$revision->asignado_gh] ?? 'Usuario #' . $revision->asignado_gh)
+                : 'Sin asignar',
+            'jefe_responsable' => $revision->jefe
+                ? ($responsables[$revision->jefe] ?? 'Usuario #' . $revision->jefe)
+                : 'Sin asignar',
+            'responsable_sst' => $revision->asignado_sst
+                ? ($responsables[$revision->asignado_sst] ?? 'Usuario #' . $revision->asignado_sst)
+                : 'Sin asignar',
+            'responsable_gerencia' => $revision->asignado_gerencia
+                ? ($responsables[$revision->asignado_gerencia] ?? 'Usuario #' . $revision->asignado_gerencia)
+                : 'Sin asignar',
             'asignado_gh' => $revision->asignado_gh,
             'jefe' => $revision->jefe,
             'asignado_sst' => $revision->asignado_sst,
@@ -557,120 +569,32 @@ class RevisionDesempenoController extends Controller
 
     private function applyEtapaCondition($query, string $etapa): void
     {
+        if ($etapa !== RevisionDesempeno::ESTADO_TERMINADO) {
+            $this->applyPendienteCondition($query);
+        }
+
         switch ($etapa) {
             case RevisionDesempeno::ESTADO_GH:
-                $this->applyPendienteCondition($query);
-                $query->whereRaw(
-                    "LOWER(TRIM(COALESCE(estado, ''))) NOT IN (?, ?, ?, ?, ?, ?)",
-                    [
-                        RevisionDesempeno::ESTADO_JEFE,
-                        'diligenciado_gh',
-                        RevisionDesempeno::ESTADO_SST,
-                        RevisionDesempeno::ESTADO_GERENCIA,
-                        'diligenciado_sst',
-                        RevisionDesempeno::ESTADO_TERMINADO,
-                    ]
-                )->whereNull('fecha_gerencia')
-                    ->whereNull('gh_firma');
+                $this->applyEtapaIncompleta($query, 'gh');
                 break;
 
             case RevisionDesempeno::ESTADO_JEFE:
-                $this->applyPendienteCondition($query);
-                $query->whereNull('fecha_gerencia')
-                    ->where(function ($jefe) {
-                        $jefe->where(function ($estadoJefe) {
-                            $estadoJefe->whereRaw(
-                                "LOWER(TRIM(COALESCE(estado, ''))) IN (?, ?)",
-                                [RevisionDesempeno::ESTADO_JEFE, 'diligenciado_gh']
-                            )->where(function ($pendienteJefe) {
-                                $pendienteJefe->whereNull('jefe_firma')
-                                    ->orWhereNull('asignado_sst');
-                            });
-                        })->orWhere(function ($estadoInicial) {
-                            $estadoInicial->whereRaw(
-                                "LOWER(TRIM(COALESCE(estado, ''))) NOT IN (?, ?, ?, ?, ?, ?)",
-                                [
-                                    RevisionDesempeno::ESTADO_JEFE,
-                                    'diligenciado_gh',
-                                    RevisionDesempeno::ESTADO_SST,
-                                    RevisionDesempeno::ESTADO_GERENCIA,
-                                    'diligenciado_sst',
-                                    RevisionDesempeno::ESTADO_TERMINADO,
-                                ]
-                            )->whereNotNull('gh_firma')
-                                ->where(function ($pendienteJefe) {
-                                    $pendienteJefe->whereNull('jefe_firma')
-                                        ->orWhere(function ($sinSst) {
-                                            $sinSst->whereNull('sst_firma')
-                                                ->whereNull('asignado_sst');
-                                        });
-                                });
-                        });
-                    });
+                $query->where(function ($jefe) {
+                    $this->applyEtapaIncompleta($jefe, 'jefe');
+                    $jefe->orWhereNull('asignado_sst');
+                });
                 break;
 
             case RevisionDesempeno::ESTADO_SST:
-                $this->applyPendienteCondition($query);
-                $query->whereNull('fecha_gerencia')
-                    ->where(function ($sst) {
-                        $sst->where(function ($estadoSst) {
-                            $estadoSst->whereRaw(
-                                "LOWER(TRIM(COALESCE(estado, ''))) = ?",
-                                [RevisionDesempeno::ESTADO_SST]
-                            )->whereNull('sst_firma');
-                        })->orWhere(function ($legacy) {
-                            $legacy->whereRaw(
-                                "LOWER(TRIM(COALESCE(estado, ''))) IN (?, ?)",
-                                [RevisionDesempeno::ESTADO_JEFE, 'diligenciado_gh']
-                            )->whereNotNull('jefe_firma')
-                                ->whereNotNull('asignado_sst');
-                        })->orWhere(function ($estadoInicial) {
-                            $estadoInicial->whereRaw(
-                                "LOWER(TRIM(COALESCE(estado, ''))) NOT IN (?, ?, ?, ?, ?, ?)",
-                                [
-                                    RevisionDesempeno::ESTADO_JEFE,
-                                    'diligenciado_gh',
-                                    RevisionDesempeno::ESTADO_SST,
-                                    RevisionDesempeno::ESTADO_GERENCIA,
-                                    'diligenciado_sst',
-                                    RevisionDesempeno::ESTADO_TERMINADO,
-                                ]
-                            )->whereNotNull('gh_firma')
-                                ->whereNotNull('jefe_firma')
-                                ->whereNotNull('asignado_sst')
-                                ->whereNull('sst_firma');
-                        });
-                    });
+                $query->whereNotNull('asignado_sst');
+                $this->applyEtapaIncompleta($query, 'sst');
                 break;
 
             case RevisionDesempeno::ESTADO_GERENCIA:
-                $this->applyPendienteCondition($query);
-                $query->where(function ($gerencia) {
-                    $gerencia->whereRaw(
-                        "LOWER(TRIM(COALESCE(estado, ''))) IN (?, ?)",
-                        [RevisionDesempeno::ESTADO_GERENCIA, 'diligenciado_sst']
-                    )->orWhereNotNull('fecha_gerencia')
-                        ->orWhere(function ($sst) {
-                            $sst->whereRaw(
-                                "LOWER(TRIM(COALESCE(estado, ''))) = ?",
-                                [RevisionDesempeno::ESTADO_SST]
-                            )->whereNotNull('sst_firma');
-                        })->orWhere(function ($estadoInicial) {
-                            $estadoInicial->whereRaw(
-                                "LOWER(TRIM(COALESCE(estado, ''))) NOT IN (?, ?, ?, ?, ?, ?)",
-                                [
-                                    RevisionDesempeno::ESTADO_JEFE,
-                                    'diligenciado_gh',
-                                    RevisionDesempeno::ESTADO_SST,
-                                    RevisionDesempeno::ESTADO_GERENCIA,
-                                    'diligenciado_sst',
-                                    RevisionDesempeno::ESTADO_TERMINADO,
-                                ]
-                            )->whereNotNull('gh_firma')
-                                ->whereNotNull('jefe_firma')
-                                ->whereNotNull('sst_firma');
-                        });
-                });
+                $this->applyEtapaCompletada($query, 'gh');
+                $this->applyEtapaCompletada($query, 'jefe');
+                $query->whereNotNull('asignado_sst');
+                $this->applyEtapaCompletada($query, 'sst');
                 break;
 
             case RevisionDesempeno::ESTADO_TERMINADO:
@@ -682,6 +606,20 @@ class RevisionDesempenoController extends Controller
                 });
                 break;
         }
+    }
+
+    private function applyEtapaIncompleta($query, string $prefijo): void
+    {
+        $query->whereNull($prefijo . '_fecha')
+            ->whereNull($prefijo . '_firma');
+    }
+
+    private function applyEtapaCompletada($query, string $prefijo): void
+    {
+        $query->where(function ($completada) use ($prefijo) {
+            $completada->whereNotNull($prefijo . '_fecha')
+                ->orWhereNotNull($prefijo . '_firma');
+        });
     }
 
     public function devolverEtapa(Request $request, RevisionDesempeno $revision)
@@ -801,7 +739,7 @@ class RevisionDesempenoController extends Controller
             abort_unless((int) $asignado === $userId, 403);
         }
 
-        abort_unless($revision->etapaActual() === $etapa, 403);
+        abort_unless($revision->etapaPendiente($etapa), 403);
     }
 
     private function autorizarAdministracion(bool $soloAdmin = false): void
@@ -837,12 +775,14 @@ class RevisionDesempenoController extends Controller
                 ->orWhere('email', 'nromero@bucarelia.com.co');
         })->get();
         $jefe = User::whereIn('role_id', [4,5,7,10,11,13,2,1])->get();
+        $empleadosSst = User::whereIn('role_id', [3, 11, 13])->orderBy('name')->get();
 
 
         return view('revision_desempeno.create', [
             'empleados' => $empleados,
             'empleadosGestionHumana' => $empleadosGestionHumana,
-            'jefe' => $jefe
+            'jefe' => $jefe,
+            'empleadosSst' => $empleadosSst,
         ]);
     }
 
@@ -851,15 +791,22 @@ class RevisionDesempenoController extends Controller
     {
         $this->autorizarCreacion();
 
+        $request->validate([
+            'asignado_gh' => 'required|integer|exists:users,id',
+            'jefe' => 'required|integer|exists:users,id',
+            'asignado_sst' => 'required|integer|exists:users,id',
+        ], [
+            'asignado_sst.required' => 'Selecciona el responsable de SST.',
+        ]);
+
         $data = $request->all();
         $data['estado'] = RevisionDesempeno::ESTADO_GH;
 
         $revision = RevisionDesempeno::create($data);
-        $ultimoRegistro = RevisionDesempeno::latest('id')->first();
 
         MovimientoRevision::create([
-            'llamado_id' => $ultimoRegistro->id,
-            'codigo_llamado' => $ultimoRegistro->id, 
+            'llamado_id' => $revision->id,
+            'codigo_llamado' => $revision->id,
             'usuario_id' => Auth::id(),
             'accion' => 'Creación',
             'fecha_hora' => Carbon::now(),
@@ -1073,10 +1020,12 @@ public function editGH($id)
         }
 
         $validatedData['gh_firma'] = $firmaPath;
-        $validatedData['estado'] = RevisionDesempeno::ESTADO_JEFE;
+        unset($validatedData['estado']);
 
         // ================= ACTUALIZAR REVISIÓN =================
-        $revision->update($validatedData);
+        $revision->fill($validatedData);
+        $revision->estado = $revision->etapaActual();
+        $revision->save();
 
         Log::info('Revisión actualizada correctamente');
 
@@ -1180,19 +1129,19 @@ public function editGH($id)
 
         /* ============================ */
 
-        $validatedData['estado'] = RevisionDesempeno::ESTADO_GERENCIA;
+        unset($validatedData['estado']);
 
         if (empty($validatedData['asignado_gerencia'])) {
             $validatedData['asignado_gerencia'] = User::where('role_id', 5)->value('id');
         }
 
-        $revision->update($validatedData);
-
-        $ultimoRegistro = RevisionDesempeno::latest('updated_at')->first();
+        $revision->fill($validatedData);
+        $revision->estado = $revision->etapaActual();
+        $revision->save();
 
         MovimientoRevision::create([
-            'llamado_id' => $ultimoRegistro->id,
-            'codigo_llamado' => $ultimoRegistro->id,
+            'llamado_id' => $revision->id,
+            'codigo_llamado' => $revision->id,
             'usuario_id' => Auth::id(),
             'accion' => 'Edito SST',
             'fecha_hora' => Carbon::now(),
@@ -1246,17 +1195,10 @@ public function editGH($id)
 
             'jefe_fecha' => 'required|date',
             'jefe_cumple' => 'nullable|string',
-            'asignado_sst' => 'nullable|string',
-            'estado' => 'required|string',
+            'asignado_sst' => 'required|integer|exists:users,id',
+            'estado' => 'nullable|string',
             'revisado_por' => 'nullable|string'
         ]);
-
-        if (($validatedData['estado'] ?? null) === RevisionDesempeno::ESTADO_SST
-            && empty($validatedData['asignado_sst'])) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'asignado_sst' => 'Debe seleccionar el responsable de SST.',
-            ]);
-        }
 
         try {
 
@@ -1300,18 +1242,15 @@ public function editGH($id)
 
             /* ============================ */
 
-            $estadoSolicitado = RevisionDesempeno::normalizarEstado($validatedData['estado'] ?? null);
-            $validatedData['estado'] = $estadoSolicitado === RevisionDesempeno::ESTADO_JEFE
-                ? RevisionDesempeno::ESTADO_JEFE
-                : RevisionDesempeno::ESTADO_SST;
+            unset($validatedData['estado']);
 
-            $revision->update($validatedData);
-
-            $ultimoRegistro = RevisionDesempeno::latest('updated_at')->first();
+            $revision->fill($validatedData);
+            $revision->estado = $revision->etapaActual();
+            $revision->save();
 
             MovimientoRevision::create([
-                'llamado_id' => $ultimoRegistro->id,
-                'codigo_llamado' => $ultimoRegistro->id,
+                'llamado_id' => $revision->id,
+                'codigo_llamado' => $revision->id,
                 'usuario_id' => Auth::id(),
                 'accion' => 'Edito Jefe',
                 'fecha_hora' => Carbon::now(),
@@ -1420,11 +1359,9 @@ public function editGH($id)
 
         $revision->update($validatedData);
 
-        $ultimoRegistro = RevisionDesempeno::latest('updated_at')->first();
-
         MovimientoRevision::create([
-            'llamado_id' => $ultimoRegistro->id,
-            'codigo_llamado' => $ultimoRegistro->id,
+            'llamado_id' => $revision->id,
+            'codigo_llamado' => $revision->id,
             'usuario_id' => Auth::id(),
             'accion' => 'Reviso Gerencia',
             'fecha_hora' => Carbon::now(),

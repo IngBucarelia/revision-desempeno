@@ -198,10 +198,18 @@ class DashboardController extends Controller
                 foreach ($revisiones as $rev) {
                     $etapa = $rev->etapaActual();
 
-                    if ($rev->asignado_gh == $userId && $etapa === RevisionDesempeno::ESTADO_GH) {
+                    if (
+                        $rev->asignado_gh == $userId
+                        && $rev->etapaPendiente(RevisionDesempeno::ESTADO_GH)
+                    ) {
                         $ghMias++;
                         $ghPendientes->push($rev);
-                    } elseif ($rev->jefe == $userId && $etapa === RevisionDesempeno::ESTADO_JEFE) {
+                    }
+
+                    if (
+                        $rev->jefe == $userId
+                        && $rev->etapaPendiente(RevisionDesempeno::ESTADO_JEFE)
+                    ) {
                         $jefeMias++;
                     }
 
@@ -290,7 +298,6 @@ class DashboardController extends Controller
                             $q->where('jefe', $userId);
                         }
                     })
-                    ->where('created_at', '>=', now()->subDays(365))
                     ->get($revColumns);
 
                 $months = $this->initLastSixMonths($hoy);
@@ -300,10 +307,15 @@ class DashboardController extends Controller
                 $masDe5Dias = 0;
 
                 foreach ($revisiones as $rev) {
-                    $etapa = $rev->etapaActual();
-
-                    $esMiPendiente = ($isSst && (int) $rev->asignado_sst === $userId && $etapa === RevisionDesempeno::ESTADO_SST)
-                        || ((!$isSst || $includeJefeToo) && (int) $rev->jefe === $userId && $etapa === RevisionDesempeno::ESTADO_JEFE);
+                    $esMiPendiente = (
+                        $isSst
+                        && (int) $rev->asignado_sst === $userId
+                        && $rev->etapaPendiente(RevisionDesempeno::ESTADO_SST)
+                    ) || (
+                        (!$isSst || $includeJefeToo)
+                        && (int) $rev->jefe === $userId
+                        && $rev->etapaPendiente(RevisionDesempeno::ESTADO_JEFE)
+                    );
 
                     if ($esMiPendiente) {
                         $pendientesList->push($rev);
@@ -358,7 +370,7 @@ class DashboardController extends Controller
                     'pct' => $pct,
                     'eyebrow' => $isSst ? 'Validaciones al día' : 'Avance de tu equipo',
                     'main' => $pendientesCount === 1 ? '1 pendiente' : "{$pendientesCount} pendientes",
-                    'sub' => "{$completadasRecientes} completadas en el último año",
+                    'sub' => "{$completadasRecientes} completadas",
                     'aria' => "Progreso de revisiones asignadas: {$pct} por ciento. {$pendientesCount} pendientes y {$completadasRecientes} completadas.",
                 ];
 
@@ -379,8 +391,13 @@ class DashboardController extends Controller
                 $data['priorities'] = $pendientesList
                     ->sortBy(fn ($rev) => $rev->fecha_vencimiento ?? $rev->created_at)
                     ->take(4)
-                    ->map(function (RevisionDesempeno $rev) use ($hoy, $isSst) {
-                        $etapa = $rev->etapaActual();
+                    ->map(function (RevisionDesempeno $rev) use ($hoy, $isSst, $userId) {
+                        $etapa = (
+                            $isSst
+                            && (int) $rev->asignado_sst === $userId
+                            && $rev->etapaPendiente(RevisionDesempeno::ESTADO_SST)
+                        ) ? RevisionDesempeno::ESTADO_SST
+                            : RevisionDesempeno::ESTADO_JEFE;
                         $dias = $rev->updated_at ? (int) Carbon::parse($rev->updated_at)->diffInDays($hoy) : 0;
                         $tag = $rev->fecha_vencimiento
                             ? 'Vence ' . Carbon::parse($rev->fecha_vencimiento)->format('d/m')

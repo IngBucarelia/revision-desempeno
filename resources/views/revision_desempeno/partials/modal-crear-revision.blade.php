@@ -130,14 +130,27 @@
 
         <div class="corp-form-row">
             <div class="corp-field">
+                <label for="create-revision-sst" class="corp-label">Responsable SST <span aria-hidden="true">*</span></label>
+                <select id="create-revision-sst" name="asignado_sst" class="corp-select" required>
+                    <option value="">Seleccione un responsable de SST</option>
+                    @foreach ($empleadosSst as $empleadoSst)
+                        <option value="{{ $empleadoSst->id }}" @selected(old('asignado_sst') == $empleadoSst->id)>{{ $empleadoSst->name }}</option>
+                    @endforeach
+                </select>
+                <p class="corp-hint">Gestión Humana, Jefatura y SST podrán revisar esta evaluación al mismo tiempo.</p>
+            </div>
+
+            <div class="corp-field">
                 <label for="create-revision-elaborado-por" class="corp-label">Elaborado por</label>
                 <input id="create-revision-elaborado-por" type="text" class="corp-input" value="{{ auth()->user()->name }}" readonly>
                 <input type="hidden" name="elaborado_por" value="{{ auth()->id() }}">
             </div>
+        </div>
 
+        <div class="corp-form-row">
             <div class="corp-field">
                 <span class="corp-label">Estado inicial</span>
-                <div class="corp-static-value">Pendiente Gestión Humana</div>
+                <div class="corp-static-value">Pendiente GH, Jefatura y SST</div>
                 <input type="hidden" name="estado" value="gh">
             </div>
         </div>

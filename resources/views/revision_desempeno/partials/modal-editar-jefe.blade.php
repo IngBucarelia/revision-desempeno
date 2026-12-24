@@ -30,7 +30,6 @@
         @method('PUT')
         <input type="hidden" name="_modal_stage" value="jefe">
         <input type="hidden" name="_revision_id" value="">
-        <input type="hidden" name="estado" id="jefe-edit-estado" value="sst">
 
         @if ($autoOpenStage === 'jefe' && $errors->any())
             <div class="corp-dialog-server-errors" role="alert">
@@ -197,11 +196,7 @@
             </div>
         </div>
 
-        <div id="jefe-director-note" class="corp-note" hidden>
-            Esta revisión pasará al estado pendiente de aprobación del Director Agronómico.
-        </div>
-
-        <div id="jefe-asignacion-sst" class="corp-field">
+        <div class="corp-field">
             <label for="jefe-edit-asignado-sst" class="corp-label">Asignado SST <span aria-hidden="true">*</span></label>
             <select id="jefe-edit-asignado-sst" name="asignado_sst" class="corp-select" required>
                 <option value="">Seleccione un responsable de SST</option>
@@ -209,7 +204,7 @@
                     <option value="{{ $empleadoSst->id }}">{{ $empleadoSst->name }}</option>
                 @endforeach
             </select>
-            <p class="corp-hint">Al guardar, la revisión quedará pendiente de aprobación y asignación a SST.</p>
+            <p class="corp-hint">SST puede realizar su evaluación de forma simultánea. Mantén o actualiza el responsable asignado.</p>
         </div>
 
         <div class="corp-form-row">

@@ -26,8 +26,54 @@
         'terminado' => ['label' => 'Terminada', 'class' => 'table-pill--emerald'],
     ];
 
+    $etapaDisponibleParaUsuario = function ($revision) use ($roleId, $userId, $canSeeAll, $etapa) {
+        if (
+            $canSeeAll
+            && in_array($etapa, ['gh', 'jefe', 'sst', 'gerencia'], true)
+            && $revision->etapaPendiente($etapa)
+        ) {
+            return $etapa;
+        }
+
+        if ($revision->etapaCompletada('gerencia')) {
+            return 'terminado';
+        }
+
+        if ($roleId === 2) {
+            if ((int) $revision->asignado_gh === $userId && $revision->etapaPendiente('gh')) {
+                return 'gh';
+            }
+            if ((int) $revision->jefe === $userId && $revision->etapaPendiente('jefe')) {
+                return 'jefe';
+            }
+        }
+
+        if (in_array($roleId, [3, 11, 13], true)) {
+            if ((int) $revision->asignado_sst === $userId && $revision->etapaPendiente('sst')) {
+                return 'sst';
+            }
+            if ($roleId === 13 && (int) $revision->jefe === $userId && $revision->etapaPendiente('jefe')) {
+                return 'jefe';
+            }
+        }
+
+        if (
+            in_array($roleId, [4, 10], true)
+            && (int) $revision->jefe === $userId
+            && $revision->etapaPendiente('jefe')
+        ) {
+            return 'jefe';
+        }
+
+        if ($roleId === 5 && $revision->etapaPendiente('gerencia')) {
+            return 'gerencia';
+        }
+
+        return $revision->etapaActual();
+    };
+
     $puedeRevisar = function (string $etapa, $revision) use ($roleId, $userId, $canSeeAll, $puedeEditarPorEtapa) {
-        if ($etapa === 'terminado') {
+        if ($etapa === 'terminado' || ! $revision->etapaPendiente($etapa)) {
             return false;
         }
 
@@ -432,7 +478,7 @@
                     <div tabindex="0" role="region" aria-labelledby="revision-table-caption" class="module-table-wrapper">
                         <table
                             class="module-table module-table--compact"
-                            style="--col-label-2: 'Etapa'; --col-label-3: 'Responsable'; --col-label-4: 'Fecha solicitud'; --col-label-5: 'Actualizado'; --col-label-6: 'Cumple'; --col-label-7: 'Acciones';"
+                            style="--col-label-2: 'Etapa'; --col-label-3: 'Responsable actual'; --col-label-4: 'Jefe responsable'; --col-label-5: 'Fecha solicitud'; --col-label-6: 'Actualizado'; --col-label-7: 'Cumple'; --col-label-8: 'Acciones';"
                         >
                             <caption id="revision-table-caption" class="visually-hidden">
                                 Listado de revisiones de desempeño
@@ -441,7 +487,8 @@
                                 <tr>
                                     <th scope="col">Empleado</th>
                                     <th scope="col">Etapa</th>
-                                    <th scope="col">Responsable</th>
+                                    <th scope="col">Responsable actual</th>
+                                    <th scope="col">Jefe responsable</th>
                                     <th scope="col">Fecha solicitud</th>
                                     <th scope="col">Actualizado</th>
                                     <th scope="col">Cumple</th>
@@ -451,7 +498,7 @@
                             <tbody>
                                 @foreach ($revisiones as $revision)
                                     @php
-                                        $etapaKey = $revision->etapaActual();
+                                        $etapaKey = $etapaDisponibleParaUsuario($revision);
                                         $meta = $stageMeta[$etapaKey] ?? ['label' => 'Sin etapa', 'class' => 'table-pill--slate'];
 
                                         $parts = preg_split('/\s+/', trim((string) $revision->nombre_trabajador)) ?: [];
@@ -470,6 +517,9 @@
 
                                         $responsable = $responsableId
                                             ? ($responsables[$responsableId] ?? 'Usuario #' . $responsableId)
+                                            : 'Sin asignar';
+                                        $jefeResponsable = $revision->jefe
+                                            ? ($responsables[$revision->jefe] ?? 'Usuario #' . $revision->jefe)
                                             : 'Sin asignar';
 
                                         $cumpleValor = $revision->gerenciaCumpleNormalizado();
@@ -501,6 +551,10 @@
 
                                         <td>
                                             <span class="module-cell-ellipsis" title="{{ $responsable }}">{{ $responsable }}</span>
+                                        </td>
+
+                                        <td>
+                                            <span class="module-cell-ellipsis" title="{{ $jefeResponsable }}">{{ $jefeResponsable }}</span>
                                         </td>
 
                                         <td class="table-mono">{{ $formatDate($revision->fecha_solicitud) }}</td>

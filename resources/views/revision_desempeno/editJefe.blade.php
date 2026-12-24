@@ -411,25 +411,8 @@
                                         
                                                     <!-- Asignado sst -->
                                                     <tr>
-                                                        
-                                                        <td>
-                                                        @php
-                                                            $usuarioId = auth()->id();
-                                                        @endphp
-
-                                                        @if($usuarioId == 36 && empty($revision->jefe_firma))
-
-                                                            {{-- Director agronómico: primera aprobación, continúa en Jefatura --}}
-                                                           <td colspan="5"><strong>La revisión pasará al estado pendiente de Aprobación Director agronómico</strong></td> 
-                                                            <input type="hidden" name="estado" value="jefe">
-
-                                                        @else
-
-                                                            {{-- Flujo normal: pasa a SST --}}
-                                                             <td colspan="5"><a href=""><strong>Pendiente por Aprobación y asignación a SST</strong></a>
-                                                          
-                                                            <input type="hidden" name="estado" value="sst">
-
+                                                        <td colspan="5">
+                                                            <strong>La evaluación de SST puede realizarse de forma simultánea</strong>
                                                             <label for="asignado_sst" class="mb-0 font-weight-bold">Asignado SST</label>
                                                             <select name="asignado_sst" class="form-control" required>
                                                                 <option value="">Seleccione</option>
@@ -439,11 +422,7 @@
                                                                         {{ $empleado->name }}
                                                                     </option>
                                                                 @endforeach
-                                                            </select></td> 
-
-                                                        @endif
-
-
+                                                            </select>
                                                         </td>
                                                     </tr>
                                                      <!--
@@ -805,11 +784,9 @@ document.getElementById('form-jefatura').addEventListener('submit', function (e)
         }
     });
 
-    // Validar asignado SST solo si estado es sst
-    const estado = document.querySelector('[name="estado"]');
     const asignadoSst = document.querySelector('[name="asignado_sst"]');
 
-    if (estado && estado.value === 'sst' && asignadoSst && !asignadoSst.value) {
+    if (asignadoSst && !asignadoSst.value) {
         valido = false;
         asignadoSst.classList.add('is-invalid');
         mensajes.push('Debe seleccionar el responsable de SST');

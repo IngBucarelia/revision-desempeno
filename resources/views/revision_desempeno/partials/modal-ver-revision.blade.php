@@ -56,6 +56,10 @@
                         <dt>Responsable actual</dt>
                         <dd id="view-revision-responsable">—</dd>
                     </div>
+                    <div class="profile-fact-item">
+                        <dt>Jefe responsable</dt>
+                        <dd id="view-revision-jefe-responsable">—</dd>
+                    </div>
                 </dl>
             </article>
 

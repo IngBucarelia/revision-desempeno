@@ -26,13 +26,19 @@ class NotificarRevisionesPendientes extends Command
                 continue;
             }
 
-            $usuarioId = $rev->responsableActual();
+            $responsables = $rev->responsablesPendientes();
 
-            if (! $usuarioId && $rev->etapaActual() === RevisionDesempeno::ESTADO_GERENCIA) {
-                $usuarioId = User::where('role_id', 5)->value('id');
+            if (
+                $rev->etapaPendiente(RevisionDesempeno::ESTADO_GERENCIA)
+                && $responsables === []
+            ) {
+                $gerenciaId = User::where('role_id', 5)->value('id');
+                if ($gerenciaId) {
+                    $responsables[(int) $gerenciaId] = RevisionDesempeno::ESTADO_GERENCIA;
+                }
             }
 
-            if ($usuarioId) {
+            foreach (array_keys($responsables) as $usuarioId) {
                 $pendientesPorUsuario[$usuarioId][] = $rev->id;
             }
         }

@@ -30,7 +30,6 @@
         @method('PUT')
         <input type="hidden" name="_modal_stage" value="sst">
         <input type="hidden" name="_revision_id" value="">
-        <input type="hidden" name="estado" value="gerencia">
 
         @if ($autoOpenStage === 'sst' && $errors->any())
             <div class="corp-dialog-server-errors" role="alert">

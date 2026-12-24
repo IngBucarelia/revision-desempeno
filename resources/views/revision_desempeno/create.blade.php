@@ -74,13 +74,22 @@
                                 </select>
                             </div>
                             <div class="col-md-4">
+                                <label class="form-label">Responsable SST</label>
+                                <select name="asignado_sst" class="form-select" required>
+                                    <option value="">Seleccione</option>
+                                    @foreach($empleadosSst as $empleadoSst)
+                                        <option value="{{ $empleadoSst->id }}">{{ $empleadoSst->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-4">
                                 <label class="form-label">Elaborado por</label>
                                 <input type="text" class="form-control" value="{{ Auth::user()->name }}" readonly>
                                 <input type="hidden" name="elaborado_por" value="{{ Auth::user()->id }}">
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label text-success">Estado</label>
-                                <div class="alert alert-success py-2 mb-0 border-0 text-center">Pendiente Gestión Humana</div>
+                                <div class="alert alert-success py-2 mb-0 border-0 text-center">Pendiente GH, Jefatura y SST</div>
                                 <input hidden type="text" name="estado" value="gh">
                             </div>
                         </div>

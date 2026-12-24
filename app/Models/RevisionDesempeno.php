@@ -175,48 +175,90 @@ class RevisionDesempeno extends Model
     }
 
     /**
-     * Etapa en la que se encuentra realmente la revisión.
-     * Se apoya en el estado y, como respaldo, en las firmas/fechas existentes.
+     * Etapa global pendiente más temprana. Las áreas pueden diligenciarse en paralelo.
      */
     public function etapaActual(): string
     {
-        $estado = self::normalizarEstado($this->estado);
-
-        if ($estado === self::ESTADO_TERMINADO || $this->gerenciaCumpleNormalizado() !== null) {
+        if (
+            self::normalizarEstado($this->estado) === self::ESTADO_TERMINADO
+            || $this->gerenciaCumpleNormalizado() !== null
+        ) {
             return self::ESTADO_TERMINADO;
         }
 
-        if ($estado === self::ESTADO_GERENCIA || $this->fecha_gerencia) {
-            return self::ESTADO_GERENCIA;
-        }
-
-        if ($estado === self::ESTADO_SST) {
-            return $this->sst_firma ? self::ESTADO_GERENCIA : self::ESTADO_SST;
-        }
-
-        if ($estado === self::ESTADO_JEFE) {
-            // Los registros históricos que quedaron en "jefe" después de firmar
-            // se consideran en SST cuando ya tienen responsable asignado.
-            if ($this->jefe_firma && $this->asignado_sst) {
-                return self::ESTADO_SST;
-            }
-
-            return self::ESTADO_JEFE;
-        }
-
-        if (empty($this->gh_firma)) {
+        if ($this->etapaPendiente(self::ESTADO_GH)) {
             return self::ESTADO_GH;
         }
 
-        if (empty($this->jefe_firma)) {
+        if ($this->etapaPendiente(self::ESTADO_JEFE)) {
             return self::ESTADO_JEFE;
         }
 
-        if (empty($this->sst_firma)) {
-            return $this->asignado_sst ? self::ESTADO_SST : self::ESTADO_JEFE;
+        if ($this->etapaPendiente(self::ESTADO_SST)) {
+            return self::ESTADO_SST;
         }
 
         return self::ESTADO_GERENCIA;
+    }
+
+    public function etapaCompletada(string $etapa): bool
+    {
+        return match ($etapa) {
+            self::ESTADO_GH => !empty($this->gh_fecha) || !empty($this->gh_firma),
+            self::ESTADO_JEFE => !empty($this->jefe_fecha) || !empty($this->jefe_firma),
+            self::ESTADO_SST => !empty($this->sst_fecha) || !empty($this->sst_firma),
+            self::ESTADO_GERENCIA => $this->gerenciaCumpleNormalizado() !== null,
+            default => false,
+        };
+    }
+
+    public function etapaPendiente(string $etapa): bool
+    {
+        if (
+            self::normalizarEstado($this->estado) === self::ESTADO_TERMINADO
+            || $this->etapaCompletada(self::ESTADO_GERENCIA)
+        ) {
+            return false;
+        }
+
+        return match ($etapa) {
+            self::ESTADO_GH => !$this->etapaCompletada($etapa),
+            self::ESTADO_JEFE => !$this->etapaCompletada($etapa)
+                || empty($this->asignado_sst),
+            self::ESTADO_SST => !empty($this->asignado_sst)
+                && !$this->etapaCompletada($etapa),
+            self::ESTADO_GERENCIA => $this->etapaCompletada(self::ESTADO_GH)
+                && $this->etapaCompletada(self::ESTADO_JEFE)
+                && !empty($this->asignado_sst)
+                && $this->etapaCompletada(self::ESTADO_SST),
+            default => false,
+        };
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function responsablesPendientes(): array
+    {
+        $responsables = [];
+
+        if ($this->etapaPendiente(self::ESTADO_GH) && $this->asignado_gh) {
+            $responsables[(int) $this->asignado_gh] = self::ESTADO_GH;
+        }
+
+        if ($this->etapaPendiente(self::ESTADO_JEFE) && $this->jefe) {
+            $responsables[(int) $this->jefe] = self::ESTADO_JEFE;
+        }
+
+        if ($this->etapaPendiente(self::ESTADO_SST) && $this->asignado_sst) {
+            $responsables[(int) $this->asignado_sst] = self::ESTADO_SST;
+        }
+
+        if ($this->etapaPendiente(self::ESTADO_GERENCIA) && $this->asignado_gerencia) {
+            $responsables[(int) $this->asignado_gerencia] = self::ESTADO_GERENCIA;
+        }
+
+        return $responsables;
     }
 
     /**

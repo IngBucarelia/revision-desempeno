@@ -11,7 +11,6 @@
         config = {};
     }
 
-    const currentUserId = Number(config.currentUserId || 0);
     const currentUserName = String(config.currentUserName || '');
     const currentUserSignature = String(config.currentUserSignature || '');
     const currentUserSignatureUrl = String(config.currentUserSignatureUrl || '');
@@ -248,6 +247,7 @@
         setText('view-revision-prorrogas', data.prorrogas);
         setText('view-revision-fecha-vencimiento', formatDate(data.fecha_vencimiento));
         setText('view-revision-responsable', data.responsable);
+        setText('view-revision-jefe-responsable', data.jefe_responsable);
 
         setText('view-revision-faltas', data.faltas_disciplinarias ?? 0);
         setText('view-revision-llamados', data.llamados_atencion ?? 0);
@@ -562,7 +562,12 @@
         setText(`${prefix}-edit-fecha-solicitud`, formatDate(data.fecha_solicitud));
         setText(`${prefix}-edit-fecha-ingreso`, formatDate(data.fecha_ingreso));
         setText(`${prefix}-edit-fecha-terminacion`, formatDate(data.fecha_terminacion));
-        setText(`${prefix}-edit-responsable`, data.responsable);
+        setText(`${prefix}-edit-responsable`, {
+            gh: data.responsable_gh,
+            jefe: data.jefe_responsable,
+            sst: data.responsable_sst,
+            gerencia: data.responsable_gerencia,
+        }[stage] || data.responsable);
 
         if (stage === 'gh') {
             setField(form, 'faltas_disciplinarias', data.faltas_disciplinarias ?? 0);
@@ -604,24 +609,10 @@
 
             fillGhSummary('jefe', data);
 
-            const esDirectorPrimerPaso = currentUserId === 36 && !data.jefe_firma;
-            const estadoInput = document.getElementById('jefe-edit-estado');
-            const directorNote = document.getElementById('jefe-director-note');
-            const asignacionSst = document.getElementById('jefe-asignacion-sst');
             const asignadoSst = document.getElementById('jefe-edit-asignado-sst');
 
-            if (estadoInput) {
-                estadoInput.value = esDirectorPrimerPaso ? 'jefe' : 'sst';
-            }
-            if (directorNote) {
-                directorNote.hidden = !esDirectorPrimerPaso;
-            }
-            if (asignacionSst) {
-                asignacionSst.hidden = esDirectorPrimerPaso;
-            }
             if (asignadoSst) {
-                asignadoSst.required = !esDirectorPrimerPaso;
-                asignadoSst.value = esDirectorPrimerPaso ? '' : String(data.asignado_sst || '');
+                asignadoSst.value = String(data.asignado_sst || '');
             }
         }
 
