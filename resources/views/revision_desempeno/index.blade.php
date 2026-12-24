@@ -903,6 +903,10 @@
         $revisionModalConfig = [
             'currentUserId' => auth()->id(),
             'currentUserName' => auth()->user()->name,
+            'currentUserSignature' => auth()->user()->firma,
+            'currentUserSignatureUrl' => auth()->user()->firma
+                ? asset(auth()->user()->firma)
+                : null,
             'autoOpen' => $autoOpenStage !== '' && $autoOpenRecord
                 ? [
                     'stage' => $autoOpenStage,

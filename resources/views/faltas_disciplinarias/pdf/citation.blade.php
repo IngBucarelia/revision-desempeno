@@ -60,10 +60,10 @@
 @endsection
 
 @push('pdf_styles')
-    .citation-letter,
     .citation-letter p,
-    .citation-formulation {
-        text-align: left;
+    .citation-formulation p,
+    .citation-facts li {
+        text-align: justify;
         word-spacing: normal;
         letter-spacing: normal;
     }
@@ -295,7 +295,7 @@
                 <td>{{ $proceso->numero_documento_trabajador }}</td>
             </tr>
             <tr>
-                <td class="citation-identity-label">Cargo</td>
+                <td class="citation-identity-label">Labor</td>
                 <td>{{ mb_strtoupper((string) ($proceso->labor ?: 'NO REGISTRADO')) }}</td>
             </tr>
         </table>

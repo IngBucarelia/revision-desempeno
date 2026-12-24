@@ -13,6 +13,8 @@
 
     const currentUserId = Number(config.currentUserId || 0);
     const currentUserName = String(config.currentUserName || '');
+    const currentUserSignature = String(config.currentUserSignature || '');
+    const currentUserSignatureUrl = String(config.currentUserSignatureUrl || '');
     const autoOpen = config.autoOpen || null;
 
     const stageConfig = {
@@ -243,6 +245,7 @@
         setText('view-revision-cargo', data.cargo);
         setText('view-revision-fecha-solicitud', formatDate(data.fecha_solicitud));
         setText('view-revision-fecha-ingreso', formatDate(data.fecha_ingreso));
+        setText('view-revision-fecha-terminacion', formatDate(data.fecha_terminacion));
         setText('view-revision-prorrogas', data.prorrogas);
         setText('view-revision-fecha-vencimiento', formatDate(data.fecha_vencimiento));
         setText('view-revision-responsable', data.responsable);
@@ -558,6 +561,8 @@
         );
         setText(`${prefix}-edit-cargo`, data.cargo);
         setText(`${prefix}-edit-fecha-solicitud`, formatDate(data.fecha_solicitud));
+        setText(`${prefix}-edit-fecha-ingreso`, formatDate(data.fecha_ingreso));
+        setText(`${prefix}-edit-fecha-terminacion`, formatDate(data.fecha_terminacion));
         setText(`${prefix}-edit-responsable`, data.responsable);
 
         if (stage === 'gh') {
@@ -570,8 +575,12 @@
             setField(form, 'observaciones_gh', data.observaciones_gh);
             setField(form, 'gh_fecha', data.gh_fecha || today());
             setField(form, 'gh_diligenciado_por', currentUserName);
-            setField(form, 'gh_firma_actual', data.gh_firma || '');
-            setSignature('gh-edit-firma-img', 'gh-edit-firma-empty', data.gh_firma_url);
+            setField(form, 'gh_firma_actual', data.gh_firma || currentUserSignature);
+            setSignature(
+                'gh-edit-firma-img',
+                'gh-edit-firma-empty',
+                data.gh_firma_url || currentUserSignatureUrl
+            );
             refreshGhCounters(data);
         }
 
@@ -587,8 +596,12 @@
             setField(form, 'jefe_fecha', data.jefe_fecha || today());
             setField(form, 'jefe_diligenciado_por', currentUserName);
             setField(form, 'jefe_inmediato', data.jefe_inmediato || currentUserName);
-            setField(form, 'jefe_firma_actual', data.jefe_firma || '');
-            setSignature('jefe-edit-firma-img', 'jefe-edit-firma-empty', data.jefe_firma_url);
+            setField(form, 'jefe_firma_actual', data.jefe_firma || currentUserSignature);
+            setSignature(
+                'jefe-edit-firma-img',
+                'jefe-edit-firma-empty',
+                data.jefe_firma_url || currentUserSignatureUrl
+            );
 
             fillGhSummary('jefe', data);
 
@@ -620,8 +633,12 @@
             setField(form, 'sst_cumple', siNoValue(data.sst_cumple));
             setField(form, 'sst_fecha', data.sst_fecha || today());
             setField(form, 'sst_diligenciado_por', currentUserName);
-            setField(form, 'sst_firma_actual', data.sst_firma || '');
-            setSignature('sst-edit-firma-img', 'sst-edit-firma-empty', data.sst_firma_url);
+            setField(form, 'sst_firma_actual', data.sst_firma || currentUserSignature);
+            setSignature(
+                'sst-edit-firma-img',
+                'sst-edit-firma-empty',
+                data.sst_firma_url || currentUserSignatureUrl
+            );
 
             fillGhSummary('sst', data);
             fillJefeSummary('sst', data);
@@ -634,7 +651,11 @@
             setField(form, 'autorizado_por', currentUserName);
             setField(form, 'fecha_aprobacion', data.fecha_aprobacion || today());
             setText('gcia-edit-elaborado', data.gh_diligenciado_por);
-            setSignature('gcia-edit-firma-img', 'gcia-edit-firma-empty', data.firma_autorizado_url);
+            setSignature(
+                'gcia-edit-firma-img',
+                'gcia-edit-firma-empty',
+                data.firma_autorizado_url || currentUserSignatureUrl
+            );
 
             fillGhSummary('gcia', data);
             fillJefeSummary('gcia', data);

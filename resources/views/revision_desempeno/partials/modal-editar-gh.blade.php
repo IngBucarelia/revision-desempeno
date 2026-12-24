@@ -64,6 +64,14 @@
                 <dd id="gh-edit-fecha-solicitud" class="table-mono">—</dd>
             </div>
             <div class="profile-fact-item">
+                <dt>Fecha ingreso</dt>
+                <dd id="gh-edit-fecha-ingreso" class="table-mono">—</dd>
+            </div>
+            <div class="profile-fact-item">
+                <dt>Terminación del contrato</dt>
+                <dd id="gh-edit-fecha-terminacion" class="table-mono">—</dd>
+            </div>
+            <div class="profile-fact-item">
                 <dt>Responsable</dt>
                 <dd id="gh-edit-responsable">—</dd>
             </div>

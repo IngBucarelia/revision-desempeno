@@ -65,6 +65,14 @@
                 <dd id="gcia-edit-fecha-solicitud" class="table-mono">—</dd>
             </div>
             <div class="profile-fact-item">
+                <dt>Fecha ingreso</dt>
+                <dd id="gcia-edit-fecha-ingreso" class="table-mono">—</dd>
+            </div>
+            <div class="profile-fact-item">
+                <dt>Terminación del contrato</dt>
+                <dd id="gcia-edit-fecha-terminacion" class="table-mono">—</dd>
+            </div>
+            <div class="profile-fact-item">
                 <dt>Responsable</dt>
                 <dd id="gcia-edit-responsable">—</dd>
             </div>

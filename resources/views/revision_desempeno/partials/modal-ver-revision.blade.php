@@ -45,6 +45,10 @@
                         <dd id="view-revision-fecha-ingreso" class="table-mono">—</dd>
                     </div>
                     <div class="profile-fact-item">
+                        <dt>Terminación del contrato</dt>
+                        <dd id="view-revision-fecha-terminacion" class="table-mono">—</dd>
+                    </div>
+                    <div class="profile-fact-item">
                         <dt>Prórrogas</dt>
                         <dd id="view-revision-prorrogas">—</dd>
                     </div>
