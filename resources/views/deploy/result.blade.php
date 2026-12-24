@@ -1,6 +1,15 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+    @php
+        $laravelLog = $laravelLog ?? [
+            'available' => false,
+            'filename' => null,
+            'modified_at' => null,
+            'latest_entry_at' => null,
+            'lines' => [],
+        ];
+    @endphp
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Estado de Actualización</title>
