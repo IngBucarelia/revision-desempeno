@@ -2,7 +2,7 @@
     $roleId = (int) (auth()->user()->role_id ?? 0);
     $userId = (int) (auth()->id() ?? 0);
 
-    $canCreate = in_array($roleId, [1, 2, 12], true);
+    $canCreate = in_array($roleId, [1, 2, 7, 12], true);
     $canReports = in_array($roleId, [1, 2, 12], true);
     $canMovements = in_array($roleId, [1, 2, 12], true);
     $canReminders = in_array($roleId, [1, 2], true);
@@ -17,6 +17,7 @@
 
     $formatDate = fn ($value) => $value ? \Illuminate\Support\Carbon::parse($value)->format('d/m/Y') : '—';
     $formatDateTime = fn ($value) => $value ? \Illuminate\Support\Carbon::parse($value)->format('d/m/Y H:i') : '—';
+    $assignmentCorrectionErrors = ($errors ?? new \Illuminate\Support\ViewErrorBag())->getBag('assignment_correction');
 
     $stageMeta = [
         'gh' => ['label' => 'Gestión Humana', 'class' => 'table-pill--sky'],
@@ -590,6 +591,23 @@
                                                     </button>
                                                 @endif
 
+                                                @if (! empty($payload['can_correct_responsables']))
+                                                    <button
+                                                        type="button"
+                                                        class="table-action-btn table-action-btn--manage"
+                                                        title="Corregir responsables"
+                                                        aria-label="Corregir responsables de {{ $revision->nombre_trabajador }}"
+                                                        data-correct-assignments
+                                                        data-record='@json($payload)'
+                                                    >
+                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                                                            <circle cx="9" cy="7" r="4" />
+                                                            <path d="m19 8 2 2-4 4h-3v-3Z" />
+                                                        </svg>
+                                                    </button>
+                                                @endif
+
                                                 @if ($canReturnStage && $etapaKey !== \App\Models\RevisionDesempeno::ESTADO_GH)
                                                     <button
                                                         type="button"
@@ -941,6 +959,9 @@
     @include('revision_desempeno.partials.modal-editar-jefe')
     @include('revision_desempeno.partials.modal-editar-sst')
     @include('revision_desempeno.partials.modal-editar-gerencia')
+    @include('revision_desempeno.partials.modal-corregir-jefe', [
+        'assignmentCorrectionErrors' => $assignmentCorrectionErrors,
+    ])
     @if ($canReturnStage)
         @include('revision_desempeno.partials.modal-devolver-etapa')
     @endif

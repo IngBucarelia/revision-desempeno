@@ -32,13 +32,13 @@ class RevisionDesempenoController extends Controller
         $roleId = (int) ($user->role_id ?? 0);
         $userId = (int) ($user->id ?? 0);
 
-        $allowedRoles = [1, 2, 3, 4, 5, 9, 10, 11, 12, 13];
+        $allowedRoles = [1, 2, 3, 4, 5, 7, 9, 10, 11, 12, 13];
         abort_unless(in_array($roleId, $allowedRoles, true), 403);
 
         $activeTab = $request->input('tab') === 'movimientos' ? 'movimientos' : 'revisiones';
 
         $canSeeAll = in_array($roleId, [1, 12], true);
-        $canSeeTerminadas = in_array($roleId, [1, 2, 9, 12], true);
+        $canSeeTerminadas = in_array($roleId, [1, 2, 7, 9, 12], true);
 
         $stageAccess = [
             'gh' => in_array($roleId, [1, 2, 9, 12], true),
@@ -60,13 +60,16 @@ class RevisionDesempenoController extends Controller
                     $query->where(function ($gh) use ($userId) {
                         $gh->where('asignado_gh', $userId);
                         $this->applyEtapaCondition($gh, RevisionDesempeno::ESTADO_GH);
-                    })->orWhere(function ($jefe) use ($userId) {
+                    })->orWhere('elaborado_por', $userId)
+                    ->orWhere(function ($jefe) use ($userId) {
                         $jefe->where('jefe', $userId);
                         $this->applyEtapaCondition($jefe, RevisionDesempeno::ESTADO_JEFE);
                     })->orWhere(function ($terminadas) {
                         $terminadas->where('estado', RevisionDesempeno::ESTADO_TERMINADO)
                             ->orWhereIn('gerencia_cumple', ['Si', 'si', 'No', 'no']);
                     });
+                } elseif ($roleId === 7) {
+                    $query->where('elaborado_por', $userId);
                 } elseif (in_array($roleId, [3, 11, 13], true)) {
                     $query->where(function ($sst) use ($userId) {
                         $sst->where('asignado_sst', $userId);
@@ -198,8 +201,8 @@ class RevisionDesempenoController extends Controller
             || $fechaFin !== ''
             || $vista !== 'pendientes';
 
-        $canCreate = in_array($roleId, [1, 2, 12], true);
-        $puedeAsignarSst = in_array($roleId, [1, 2, 4, 10, 12, 13], true);
+        $canCreate = in_array($roleId, [1, 2, 7, 12], true);
+        $puedeAsignarSst = in_array($roleId, [1, 2, 4, 7, 10, 12, 13], true);
 
         $empleadosGestionHumana = $canCreate
             ? User::query()
@@ -561,6 +564,14 @@ class RevisionDesempenoController extends Controller
                 && $revision->puedeGenerarOtrosi()
                 && ! $otrosi
                 && (bool) $empleado,
+            'can_correct_responsables' => $this->puedeCorregirResponsables($revision),
+            'editable_responsables' => [
+                'gh' => in_array((int) (Auth::user()?->role_id ?? 0), [1, 12], true)
+                    && !$revision->etapaCompletada(RevisionDesempeno::ESTADO_GH),
+                'jefe' => !$revision->etapaCompletada(RevisionDesempeno::ESTADO_JEFE),
+                'sst' => !$revision->etapaCompletada(RevisionDesempeno::ESTADO_SST),
+            ],
+            'correct_responsables_url' => route('revision_desempeno.update.responsables', $revision->id),
             'links' => $links,
             'can_edit' => false,
         ];
@@ -718,6 +729,149 @@ class RevisionDesempenoController extends Controller
             );
     }
 
+    public function updateResponsables(
+        Request $request,
+        RevisionDesempeno $revision
+    ) {
+        abort_unless($this->puedeCorregirResponsables($revision), 403);
+
+        $validated = $request->validateWithBag('assignment_correction', [
+            '_correction_revision_id' => ['required', 'integer', 'in:' . $revision->id],
+            'asignado_gh' => ['nullable', 'integer', 'exists:users,id'],
+            'jefe_responsable' => ['nullable', 'integer', 'exists:users,id'],
+            'asignado_sst' => ['nullable', 'integer', 'exists:users,id'],
+            'motivo_cambio' => ['required', 'string', 'max:500'],
+        ], [
+            'jefe_responsable.exists' => 'El jefe seleccionado no existe.',
+            'motivo_cambio.required' => 'Explica por qué se corrigen los responsables.',
+        ]);
+
+        $cambios = array_filter([
+            'asignado_gh' => $validated['asignado_gh'] ?? null,
+            'jefe' => $validated['jefe_responsable'] ?? null,
+            'asignado_sst' => $validated['asignado_sst'] ?? null,
+        ], static fn ($value) => $value !== null);
+
+        if (
+            (int) (Auth::user()?->role_id ?? 0) === 7
+            && array_key_exists('asignado_gh', $cambios)
+        ) {
+            return redirect()
+                ->back()
+                ->withErrors(
+                    ['asignado_gh' => 'Tu rol solo puede corregir Jefe y SST.'],
+                    'assignment_correction'
+                )
+                ->withInput();
+        }
+
+        if ($cambios === []) {
+            return redirect()
+                ->back()
+                ->withErrors(
+                    ['responsables' => 'Selecciona al menos un responsable para corregir.'],
+                    'assignment_correction'
+                )
+                ->withInput();
+        }
+
+        DB::transaction(function () use ($revision, $validated, $cambios): void {
+            $locked = RevisionDesempeno::query()
+                ->lockForUpdate()
+                ->findOrFail($revision->id);
+
+            abort_unless($this->puedeCorregirResponsables($locked), 403);
+
+            $etapas = [
+                'asignado_gh' => [RevisionDesempeno::ESTADO_GH, 'GH'],
+                'jefe' => [RevisionDesempeno::ESTADO_JEFE, 'Jefe'],
+                'asignado_sst' => [RevisionDesempeno::ESTADO_SST, 'SST'],
+            ];
+            $descripciones = [];
+            $usuarios = User::query()
+                ->whereIn('id', array_values($cambios))
+                ->get()
+                ->keyBy('id');
+
+            foreach ($cambios as $campo => $usuarioId) {
+                [$etapa, $etiqueta] = $etapas[$campo];
+
+                if ($locked->etapaCompletada($etapa)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'responsables' => "{$etiqueta} ya diligenció su evaluación; su responsable no puede modificarse.",
+                    ])->errorBag('assignment_correction');
+                }
+
+                $usuario = $usuarios->get((int) $usuarioId);
+                $roleIds = $campo === 'asignado_gh'
+                    ? [2]
+                    : ($campo === 'asignado_sst' ? [3, 11, 13] : [4, 5, 7, 10, 11, 13, 2, 1]);
+
+                if (! $usuario || !in_array((int) $usuario->role_id, $roleIds, true)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        $campo => "El usuario seleccionado no corresponde al responsable de {$etiqueta}.",
+                    ])->errorBag('assignment_correction');
+                }
+
+                if ((int) $locked->{$campo} !== (int) $usuarioId) {
+                    $anterior = User::query()->find($locked->{$campo})?->name ?? 'sin asignar';
+                    $descripciones[] = "{$etiqueta}: {$anterior} -> {$usuario->name}";
+                    $locked->{$campo} = (int) $usuarioId;
+                }
+            }
+
+            if ($descripciones === []) {
+                return;
+            }
+
+            $locked->save();
+
+            MovimientoRevision::create([
+                'llamado_id' => $locked->id,
+                'codigo_llamado' => $locked->id,
+                'usuario_id' => Auth::id(),
+                'accion' => mb_substr(
+                    sprintf(
+                        'Corrigió responsables: %s. Motivo: %s',
+                        implode('; ', $descripciones),
+                        trim((string) $validated['motivo_cambio'])
+                    ),
+                    0,
+                    255
+                ),
+                'fecha_hora' => now(),
+            ]);
+        });
+
+        return redirect()
+            ->back()
+            ->with('success', 'Los responsables fueron corregidos correctamente.');
+    }
+
+    private function puedeCorregirResponsables(RevisionDesempeno $revision): bool
+    {
+        $user = Auth::user();
+        $roleId = (int) ($user?->role_id ?? 0);
+        $userId = (int) ($user?->id ?? 0);
+
+        if ($revision->status == 0 || $revision->etapaCompletada(RevisionDesempeno::ESTADO_GERENCIA)) {
+            return false;
+        }
+
+        if (in_array($roleId, [1, 12], true)) {
+            return !$revision->etapaCompletada(RevisionDesempeno::ESTADO_GH)
+                || !$revision->etapaCompletada(RevisionDesempeno::ESTADO_JEFE)
+                || !$revision->etapaCompletada(RevisionDesempeno::ESTADO_SST);
+        }
+
+        return $roleId === 7
+            && (int) $revision->elaborado_por === $userId
+            && (
+                !$revision->etapaCompletada(RevisionDesempeno::ESTADO_JEFE)
+                || !$revision->etapaCompletada(RevisionDesempeno::ESTADO_SST)
+            );
+    }
+
     /**
      * Valida que el usuario pueda gestionar la etapa actual de la revisión.
      */
@@ -764,7 +918,7 @@ class RevisionDesempenoController extends Controller
     {
         $roleId = (int) (Auth::user()->role_id ?? 0);
 
-        abort_unless(in_array($roleId, [1, 2, 12], true), 403);
+        abort_unless(in_array($roleId, [1, 2, 7, 12], true), 403);
     }
 
     private function autorizarReportes(): void

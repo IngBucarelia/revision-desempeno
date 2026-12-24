@@ -444,6 +444,44 @@
         select.focus();
     };
 
+    const fillChiefCorrection = (data) => {
+        const dialog = document.getElementById('modal-corregir-jefe');
+        const form = document.getElementById('form-corregir-jefe');
+        const select = document.getElementById('corregir-jefe-nuevo');
+        if (!dialog || !form || !select || !data?.id || !data?.can_correct_responsables) {
+            return;
+        }
+
+        form.action = (form.dataset.actionTemplate || '').replace('__ID__', data.id);
+        setField(form, '_correction_revision_id', data.id);
+        setField(form, 'asignado_gh', data.asignado_gh);
+        setField(form, 'jefe_responsable', data.jefe);
+        setField(form, 'asignado_sst', data.asignado_sst);
+        setText(
+            'corregir-jefe-resumen',
+            `Revisión #${data.id} · ${data.nombre_trabajador || 'Empleado sin nombre'}`
+        );
+        setElementValue('corregir-gh-actual', data.responsable_gh);
+        setElementValue('corregir-jefe-actual', data.jefe_responsable);
+        setElementValue('corregir-sst-actual', data.responsable_sst);
+        setElementValue('corregir-jefe-motivo', '');
+
+        const editable = data.editable_responsables || {};
+        [
+            ['asignado_gh', Boolean(editable.gh)],
+            ['jefe_responsable', Boolean(editable.jefe)],
+            ['asignado_sst', Boolean(editable.sst)],
+        ].forEach(([name, isEditable]) => {
+            const field = form.elements.namedItem(name);
+            if (field && typeof field !== 'string') {
+                field.disabled = !isEditable;
+            }
+        });
+
+        openDialog(dialog);
+        form.querySelector('select:not(:disabled)')?.focus();
+    };
+
     const applyOldValues = (form, oldValues) => {
         if (!form || !oldValues) {
             return;
@@ -699,6 +737,12 @@
         const returnButton = event.target.closest('[data-return-revision]');
         if (returnButton) {
             fillReturnStage(parseRecord(returnButton));
+            return;
+        }
+
+        const correctAssignmentsButton = event.target.closest('[data-correct-assignments]');
+        if (correctAssignmentsButton) {
+            fillChiefCorrection(parseRecord(correctAssignmentsButton));
             return;
         }
 

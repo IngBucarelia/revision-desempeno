@@ -40,7 +40,7 @@ class DashboardController extends Controller
             default => 'Buenas noches',
         };
 
-        $canRevision = in_array($roleId, [1, 2, 3, 4, 5, 9, 10, 11, 12, 13], true);
+        $canRevision = in_array($roleId, [1, 2, 3, 4, 5, 7, 9, 10, 11, 12, 13], true);
         $canFaltas = DisciplinaryWorkflow::roleCan($roleId, 'view');
         $canManageFaltas = DisciplinaryWorkflow::roleCan($roleId, 'manage');
         $canLlamados = in_array($roleId, [1, 2, 7, 9, 10, 11, 12, 13], true);
