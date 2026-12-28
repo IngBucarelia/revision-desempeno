@@ -101,10 +101,10 @@
 
     .citation-signature-image {
         display: block;
-        width: 320px;
-        height: 120px;
-        max-width: 320px;
-        margin: -8px 0 -42px -6px;
+        width: 280px;
+        height: 105px;
+        max-width: 280px;
+        margin: -8px 0 -36px -6px;
         object-fit: contain;
     }
 
