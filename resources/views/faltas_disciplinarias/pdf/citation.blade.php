@@ -101,14 +101,16 @@
 
     .citation-signature-image {
         display: block;
-        width: auto;
-        height: 92px;
-        max-width: 240px;
-        margin: -3px 0 -18px -4px;
+        width: 320px;
+        height: 120px;
+        max-width: 320px;
+        margin: -8px 0 -42px -6px;
+        object-fit: contain;
     }
 
     .citation-signature-identity {
         position: relative;
+        margin-top: 0;
         line-height: 1.25;
     }
 
