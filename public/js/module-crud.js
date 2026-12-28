@@ -528,6 +528,19 @@
         const editRole = document.getElementById('edit-role-id');
         const editPassword = document.getElementById('edit-password');
         const editPasswordConfirm = document.getElementById('edit-password-confirmation');
+        const editSignatureInput = document.getElementById('edit-firma');
+        const editSignaturePreview = document.getElementById('edit-signature-preview');
+        const editSignatureEmpty = document.getElementById('edit-signature-empty');
+
+        editSignatureInput?.addEventListener('change', () => {
+            const file = editSignatureInput.files?.[0];
+            if (!file || !editSignaturePreview) return;
+
+            const previewUrl = URL.createObjectURL(file);
+            editSignaturePreview.src = previewUrl;
+            editSignaturePreview.hidden = false;
+            if (editSignatureEmpty) editSignatureEmpty.hidden = true;
+        });
 
         document.addEventListener('click', (event) => {
             const editBtn = event.target.closest('[data-edit-user]');
@@ -541,6 +554,15 @@
                 if (editRole) editRole.value = editBtn.dataset.userRoleId || '';
                 if (editPassword) editPassword.value = '';
                 if (editPasswordConfirm) editPasswordConfirm.value = '';
+                if (editSignatureInput) editSignatureInput.value = '';
+                if (editSignaturePreview) {
+                    const signatureUrl = editBtn.dataset.userFirma || '';
+                    editSignaturePreview.src = signatureUrl;
+                    editSignaturePreview.hidden = !signatureUrl;
+                }
+                if (editSignatureEmpty) {
+                    editSignatureEmpty.hidden = Boolean(editBtn.dataset.userFirma);
+                }
                 editForm.querySelectorAll('.corp-dialog-server-errors').forEach((el) => {
                     el.hidden = true;
                 });

@@ -91,20 +91,29 @@
     }
 
     .citation-signature {
-        margin-top: 35px;
+        margin-top: 18px;
         page-break-inside: avoid;
+    }
+
+    .citation-signature > p:first-child {
+        margin-bottom: 0;
     }
 
     .citation-signature-image {
         display: block;
         width: auto;
-        height: 110px;
+        height: 92px;
         max-width: 240px;
-        margin: 4px 0;
+        margin: -3px 0 -18px -4px;
+    }
+
+    .citation-signature-identity {
+        position: relative;
+        line-height: 1.25;
     }
 
     .citation-copy {
-        margin-top: 18px;
+        margin-top: 10px;
         font-size: 8.7pt;
     }
 
@@ -270,7 +279,7 @@
             @if ($citationSignaturePath ?? null)
                 <img class="citation-signature-image" src="{{ $citationSignaturePath }}" alt="Firma">
             @endif
-            <div @if (empty($citationSignaturePath)) style="margin-top: 50px;" @endif>
+            <div class="citation-signature-identity" @if (empty($citationSignaturePath)) style="margin-top: 50px;" @endif>
                 <strong>NANCY ELENA ROMERO NARVAEZ</strong><br>
                 Directora de Gestión Humana
             </div>
@@ -375,7 +384,7 @@
             @if ($citationSignaturePath ?? null)
                 <img class="citation-signature-image" src="{{ $citationSignaturePath }}" alt="Firma">
             @endif
-            <div @if (empty($citationSignaturePath)) style="margin-top: 50px;" @endif>
+            <div class="citation-signature-identity" @if (empty($citationSignaturePath)) style="margin-top: 50px;" @endif>
                 <strong>NANCY ELENA ROMERO NARVAEZ</strong><br>
                 Directora de Gestión Humana
             </div>

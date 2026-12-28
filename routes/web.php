@@ -252,6 +252,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/mi-perfil', [EmpleadoController::class, 'miPerfil'])->name('empleado.perfil')->middleware('auth');
     Route::get('/empleados/detalle/{id}', [EmpleadoController::class, 'detalleEmpleado'])->name('empleados.detalle');
     Route::get('/empleados/por-rol', [EmpleadoController::class, 'empleadosPorRol'])->name('empleados.porRol');
+    Route::post('/mi-perfil/firma', [UserController::class, 'updateOwnSignature'])->name('empleado.perfil.signature');
 
 
 

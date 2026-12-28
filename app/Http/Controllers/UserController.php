@@ -9,9 +9,12 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules;
+use Illuminate\Http\UploadedFile;
+use Throwable;
 
 class UserController extends Controller
 {
@@ -66,8 +69,12 @@ class UserController extends Controller
     public function update(Request $request, $id): RedirectResponse
     {
         $usuario = User::findOrFail($id);
+        $validationData = $request->all();
+        if ($request->hasFile('firma')) {
+            $validationData['firma'] = $request->file('firma');
+        }
 
-        $validator = Validator::make($request->all(), [
+        $validator = Validator::make($validationData, [
             'name' => ['required', 'string', 'max:255'],
             'cedula' => ['sometimes', 'required', 'integer', 'min:1', 'max:2147483647'],
             'email' => [
@@ -80,6 +87,7 @@ class UserController extends Controller
             ],
             'role_id' => ['required', 'exists:roles,id'],
             'password' => ['nullable', 'confirmed', Rules\Password::defaults()],
+            'firma' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
         ], $this->validationMessages());
 
         if ($validator->fails()) {
@@ -106,11 +114,86 @@ class UserController extends Controller
             $payload['password'] = Hash::make($validated['password']);
         }
 
-        $usuario->update($payload);
+        if ($request->hasFile('firma')) {
+            $payload['firma'] = $this->replaceSignature(
+                $usuario,
+                $request->file('firma')
+            );
+        }
+
+        $hadSignature = ! empty($usuario->firma);
+        try {
+            $usuario->update($payload);
+        } catch (Throwable $exception) {
+            if (isset($payload['firma']) && ! $hadSignature) {
+                File::delete(public_path($payload['firma']));
+            }
+            throw $exception;
+        }
 
         return redirect()
             ->route('usuarios.index')
-            ->with('success', 'Colaborador actualizado correctamente.');
+            ->with('success', $request->hasFile('firma')
+                ? 'Colaborador y firma actualizados correctamente.'
+                : 'Colaborador actualizado correctamente.');
+    }
+
+    public function updateOwnSignature(Request $request): RedirectResponse
+    {
+        $usuario = Auth::user();
+
+        $validated = $request->validate([
+            'firma' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+        ], [
+            'firma.required' => 'Selecciona una imagen de tu firma.',
+            'firma.image' => 'La firma debe ser una imagen.',
+            'firma.mimes' => 'La firma debe ser JPG o PNG.',
+            'firma.max' => 'La firma no puede superar los 2 MB.',
+        ]);
+
+        $newSignature = $this->replaceSignature(
+            $usuario,
+            $validated['firma']
+        );
+        $hadSignature = ! empty($usuario->firma);
+
+        try {
+            $usuario->firma = $newSignature;
+            $usuario->save();
+        } catch (Throwable $exception) {
+            if (! $hadSignature) {
+                File::delete(public_path($newSignature));
+            }
+            throw $exception;
+        }
+
+        return back()->with('success', 'Firma reemplazada correctamente. Los documentos asociados a esta firma utilizarán la nueva imagen.');
+    }
+
+    private function replaceSignature(User $usuario, UploadedFile $file): string
+    {
+        $directory = public_path('storage/firmas');
+        File::ensureDirectoryExists($directory);
+
+        $existing = is_string($usuario->firma) ? str_replace('\\', '/', $usuario->firma) : '';
+        $filename = null;
+
+        if (str_starts_with($existing, 'storage/firmas/')) {
+            $candidate = basename($existing);
+            if ($candidate !== '' && $candidate !== '.' && $candidate !== '..') {
+                $filename = $candidate;
+            }
+        }
+
+        $filename ??= $file->hashName();
+        $target = $directory . DIRECTORY_SEPARATOR . $filename;
+        $contents = @file_get_contents($file->getRealPath());
+
+        if ($contents === false || File::put($target, $contents) === false) {
+            throw new \RuntimeException('No se pudo guardar la imagen de la firma.');
+        }
+
+        return 'storage/firmas/' . $filename;
     }
 
     public function destroy($id): RedirectResponse
@@ -151,6 +234,9 @@ class UserController extends Controller
             'password.required' => 'Ingresa una contraseña inicial.',
             'password.confirmed' => 'La confirmación de contraseña no coincide.',
             'password.min' => 'La contraseña debe tener al menos :min caracteres.',
+            'firma.image' => 'La firma debe ser una imagen.',
+            'firma.mimes' => 'La firma debe ser JPG o PNG.',
+            'firma.max' => 'La firma no puede superar los 2 MB.',
         ];
     }
 }

@@ -458,6 +458,14 @@
                         @if ($currentDocument)
                             <p class="corp-hint">La firma se incorpora al abrir o descargar la citación, sin modificar el documento guardado ni la notificación.</p>
                         @endif
+                        @if ($citationSigner->is(auth()->user()))
+                            <form method="POST" action="{{ route('faltas_disciplinarias.proceso.citation.signature', $proceso->id) }}" enctype="multipart/form-data" style="margin-top: 0.75rem;">
+                                @csrf
+                                <label for="citation-signature" class="corp-label">Cambiar firma (JPG o PNG, máximo 2 MB)</label>
+                                <input id="citation-signature" type="file" name="firma" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required>
+                                <button type="submit" class="corp-btn corp-btn--secondary">Reemplazar firma</button>
+                            </form>
+                        @endif
                     @elseif ($citationSigner->is(auth()->user()))
                         <p class="corp-hint">No tienes una firma disponible. Cárgala para utilizarla en los documentos del sistema.</p>
                         <form method="POST" action="{{ route('faltas_disciplinarias.proceso.citation.signature', $proceso->id) }}" enctype="multipart/form-data">

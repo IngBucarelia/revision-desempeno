@@ -1,5 +1,7 @@
 @php
     $resolvedJefe = $jefeNombre ?? 'No asignado';
+    $usuarioFirma = $usuario->firma ?? null;
+    $openSignatureTab = session('success') || $errors->has('firma');
     $llamadosCount = $llamados->count();
     $faltasCount = $faltas->count();
     $suspencionesCount = $suspenciones->count();
@@ -107,12 +109,20 @@
             {{-- PANEL PRINCIPAL CON PESTAÑAS --}}
             <section class="module-panel module-tabs" data-module-tabs aria-label="Detalle del perfil laboral">
                 <div class="module-tablist" focusgroup="tablist nomemory" aria-label="Secciones de Mi Perfil">
-                    <button type="button" id="tab-info" class="module-tab" aria-selected="true" focusgroupstart>
+                    <button type="button" id="tab-info" class="module-tab" aria-selected="{{ $openSignatureTab ? 'false' : 'true' }}" @if (! $openSignatureTab) focusgroupstart @endif>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                             <circle cx="12" cy="7" r="4" />
                         </svg>
                         <span>Información Personal</span>
+                    </button>
+
+                    <button type="button" id="tab-firma" class="module-tab" aria-selected="{{ $openSignatureTab ? 'true' : 'false' }}" @if ($openSignatureTab) focusgroupstart @endif>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                        </svg>
+                        <span>Mi Firma</span>
                     </button>
 
                     <button type="button" id="tab-llamados" class="module-tab" aria-selected="false">
@@ -157,7 +167,7 @@
 
                 <div class="module-tabpanels">
                     {{-- PANEL 1: INFORMACIÓN PERSONAL --}}
-                    <div id="panel-info" role="tabpanel" aria-labelledby="tab-info" tabindex="0">
+                    <div id="panel-info" role="tabpanel" aria-labelledby="tab-info" tabindex="0" @if ($openSignatureTab) hidden="until-found" @endif>
                         <div class="module-tabpanel-inner">
                             <div class="module-tabpanel-header">
                                 <h2 class="module-tabpanel-title">Información Personal y Contractual</h2>
@@ -225,6 +235,72 @@
                                     </dl>
                                 </article>
                             </div>
+                        </div>
+                    </div>
+
+                    {{-- PANEL FIRMA DIGITAL --}}
+                    <div id="panel-firma" role="tabpanel" aria-labelledby="tab-firma" @if (! $openSignatureTab) hidden="until-found" @endif>
+                        <div class="module-tabpanel-inner">
+                            <div class="module-tabpanel-header">
+                                <h2 class="module-tabpanel-title">Firma digital</h2>
+                                <p class="module-tabpanel-meta">Imagen utilizada en documentos que requieren tu firma</p>
+                            </div>
+
+                            @if (session('success'))
+                                <div class="profile-signature-alert" role="status">{{ session('success') }}</div>
+                            @endif
+
+                            @if ($errors->any())
+                                <div class="profile-signature-alert profile-signature-alert--error" role="alert">
+                                    @foreach ($errors->all() as $error)
+                                        <div>{{ $error }}</div>
+                                    @endforeach
+                                </div>
+                            @endif
+
+                            <article class="profile-group-card profile-signature-card">
+                                <h3 class="profile-group-title">Firma actual</h3>
+
+                                <div class="signature-preview-wrap">
+                                    @if ($usuarioFirma)
+                                        <img
+                                            id="profile-signature-preview"
+                                            src="{{ asset($usuarioFirma) }}"
+                                            alt="Firma registrada de {{ $usuario->name }}"
+                                        >
+                                    @else
+                                        <span id="profile-signature-empty">Sin firma registrada</span>
+                                        <img id="profile-signature-preview" src="" alt="Vista previa de la nueva firma" hidden>
+                                    @endif
+                                </div>
+
+                                <form
+                                    method="POST"
+                                    action="{{ route('empleado.perfil.signature') }}"
+                                    enctype="multipart/form-data"
+                                    class="profile-signature-form"
+                                >
+                                    @csrf
+                                    <div class="corp-field">
+                                        <label for="profile-firma" class="corp-label">
+                                            {{ $usuarioFirma ? 'Cambiar firma' : 'Subir firma' }}
+                                            <span aria-hidden="true">*</span>
+                                        </label>
+                                        <p class="corp-hint">JPG o PNG, máximo 2 MB.</p>
+                                        <input
+                                            id="profile-firma"
+                                            type="file"
+                                            name="firma"
+                                            class="corp-input corp-input--file"
+                                            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                                            required
+                                        >
+                                    </div>
+                                    <button type="submit" class="corp-btn corp-btn--primary">
+                                        {{ $usuarioFirma ? 'Guardar nueva firma' : 'Subir firma' }}
+                                    </button>
+                                </form>
+                            </article>
                         </div>
                     </div>
 
@@ -452,5 +528,19 @@
 
     @push('scripts')
         <script src="{{ asset('js/module-crud.js') }}?v={{ filemtime(public_path('js/module-crud.js')) }}" defer></script>
+        <script>
+            document.addEventListener('change', (event) => {
+                if (event.target.id !== 'profile-firma') return;
+
+                const file = event.target.files?.[0];
+                const preview = document.getElementById('profile-signature-preview');
+                const empty = document.getElementById('profile-signature-empty');
+                if (!file || !preview) return;
+
+                preview.src = URL.createObjectURL(file);
+                preview.hidden = false;
+                if (empty) empty.hidden = true;
+            });
+        </script>
     @endpush
 </x-app-layout>

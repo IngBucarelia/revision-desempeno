@@ -10,7 +10,7 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
-    protected $fillable = ['name', 'email', 'password', 'role_id', 'cedula'];
+    protected $fillable = ['name', 'email', 'password', 'role_id', 'cedula', 'firma'];
 
     public function role()
     {

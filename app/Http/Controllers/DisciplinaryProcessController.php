@@ -139,10 +139,6 @@ class DisciplinaryProcessController extends Controller
         $signer = $this->citationSigner();
         abort_unless($signer && $signer->is($this->actor()), 403);
 
-        if ($this->citationSignaturePath($signer) !== null) {
-            return back()->with('error', 'Ya tienes una firma registrada.');
-        }
-
         $validated = $request->validate([
             'firma' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
         ], [
@@ -154,18 +150,35 @@ class DisciplinaryProcessController extends Controller
 
         $directory = public_path('storage/firmas');
         File::ensureDirectoryExists($directory);
-        $filename = $validated['firma']->hashName();
-        $validated['firma']->move($directory, $filename);
+        $existing = is_string($signer->firma) ? str_replace('\\', '/', $signer->firma) : '';
+        $filename = null;
 
+        if (str_starts_with($existing, 'storage/firmas/')) {
+            $candidate = basename($existing);
+            if ($candidate !== '' && $candidate !== '.' && $candidate !== '..') {
+                $filename = $candidate;
+            }
+        }
+
+        $filename ??= $validated['firma']->hashName();
+        $contents = @file_get_contents($validated['firma']->getRealPath());
+
+        if ($contents === false || File::put($directory . DIRECTORY_SEPARATOR . $filename, $contents) === false) {
+            throw new \RuntimeException('No se pudo guardar la imagen de la firma.');
+        }
+
+        $hadSignature = ! empty($signer->firma);
         try {
             $signer->firma = 'storage/firmas/' . $filename;
             $signer->save();
         } catch (Throwable $exception) {
-            File::delete($directory . DIRECTORY_SEPARATOR . $filename);
+            if (! $hadSignature) {
+                File::delete($directory . DIRECTORY_SEPARATOR . $filename);
+            }
             throw $exception;
         }
 
-        return back()->with('success', 'Firma guardada en tu usuario. Se utilizará al abrir o descargar la citación.');
+        return back()->with('success', 'Firma reemplazada correctamente. Se utilizará al abrir o descargar la citación.');
     }
 
     public function notifyCitation(Request $request, int $id): RedirectResponse

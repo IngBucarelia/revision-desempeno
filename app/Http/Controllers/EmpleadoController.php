@@ -436,7 +436,7 @@ class EmpleadoController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        return view('empleados.perfil', compact('empleado', 'jefeNombre', 'llamados', 'faltas', 'suspenciones', 'sanciones'));
+        return view('empleados.perfil', compact('usuario', 'empleado', 'jefeNombre', 'llamados', 'faltas', 'suspenciones', 'sanciones'));
     }
 
     public function detalleEmpleado($id)

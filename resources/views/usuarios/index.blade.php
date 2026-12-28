@@ -11,6 +11,7 @@
     $openCreateModal = $createBag->any();
     $editUserId = session('edit_user_id');
     $openEditModal = $editBag->any() && ! empty($editUserId);
+    $editUser = $editUserId ? $usuarios->firstWhere('id', (int) $editUserId) : null;
 @endphp
 
 <x-app-layout title="Gestión de Colaboradores | Revisión de Desempeño" lang="es">
@@ -256,6 +257,7 @@
                                                 data-user-cedula="{{ $colaborador->cedula }}"
                                                 data-user-email="{{ $colaborador->email }}"
                                                 data-user-role-id="{{ $rId }}"
+                                                data-user-firma="{{ $colaborador->firma ? asset($colaborador->firma) : '' }}"
                                             >
                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                     <path d="M12 20h9" />
@@ -561,6 +563,7 @@
             data-action-template="{{ route('usuarios.update', '__ID__') }}"
             data-module-form
             aria-labelledby="modal-editar-title"
+            enctype="multipart/form-data"
         >
             @csrf
             @method('PUT')
@@ -652,6 +655,28 @@
                     data-error="edit-email-error"
                 >
                 <p id="edit-email-error" class="corp-field-error">Ingresa un correo electrónico válido.</p>
+            </div>
+
+            <div class="corp-field">
+                <label class="corp-label">Firma digital</label>
+                <div class="signature-preview-wrap">
+                    @if ($openEditModal && $editUser?->firma)
+                        <img id="edit-signature-preview" src="{{ asset($editUser->firma) }}" alt="Firma actual de {{ $editUser->name }}">
+                    @else
+                        <img id="edit-signature-preview" src="" alt="Vista previa de la firma" hidden>
+                    @endif
+                    <span id="edit-signature-empty" @if ($openEditModal && $editUser?->firma) hidden @endif>Sin firma registrada</span>
+                </div>
+                <label for="edit-firma" class="corp-label">Nueva firma (JPG o PNG, máximo 2 MB)</label>
+                <input
+                    id="edit-firma"
+                    type="file"
+                    name="firma"
+                    class="corp-input corp-input--file"
+                    accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                    data-error="edit-firma-error"
+                >
+                <p id="edit-firma-error" class="corp-field-error">Selecciona una imagen JPG o PNG de máximo 2 MB.</p>
             </div>
 
             <div class="corp-field">
