@@ -753,15 +753,35 @@
 
             <div class="corp-form-row">
                 <div class="corp-field">
-                    <label for="create-codigo" class="corp-label"># Contrato <span aria-hidden="true">*</span></label>
-                    <input id="create-codigo" type="text" name="codigo" class="corp-input" value="{{ old('codigo') }}" placeholder="Ej: 1" required data-error="create-codigo-error">
-                    <p id="create-codigo-error" class="corp-field-error">Ingresa el código.</p>
+                    <label for="create-documento" class="corp-label">Documento del trabajador <span aria-hidden="true">*</span></label>
+                    <p id="create-documento-hint" class="corp-hint">Ingresa la cédula para cargar contrato, nombre y labor automáticamente.</p>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <input
+                            id="create-documento"
+                            type="text"
+                            name="documento"
+                            class="corp-input"
+                            value="{{ old('documento') }}"
+                            placeholder="Ej: 1002363791"
+                            inputmode="numeric"
+                            autocorrect="off"
+                            autocapitalize="none"
+                            spellcheck="false"
+                            required
+                            autofocus
+                            aria-describedby="create-documento-hint"
+                            data-error="create-documento-error"
+                            data-empleado-lookup="create"
+                        >
+                        <button type="button" class="corp-btn corp-btn--secondary" data-lookup-btn="create" style="flex-shrink: 0;">Buscar</button>
+                    </div>
+                    <p id="create-lookup-status" class="corp-hint" aria-live="polite"></p>
+                    <p id="create-documento-error" class="corp-field-error">Ingresa el número de documento del trabajador.</p>
                 </div>
 
                 <div class="corp-field">
-                    <label for="create-documento" class="corp-label">Número Documento <span aria-hidden="true">*</span></label>
-                    <input id="create-documento" type="text" name="documento" class="corp-input" value="{{ old('documento') }}" placeholder="Cédula del trabajador" required data-error="create-documento-error">
-                    <p id="create-documento-error" class="corp-field-error">Ingresa el número de documento.</p>
+                    <label for="create-codigo" class="corp-label"># Contrato</label>
+                    <input id="create-codigo" type="text" name="codigo" class="corp-input" value="{{ old('codigo') }}" placeholder="Se autocompleta al buscar">
                 </div>
             </div>
 
@@ -1447,6 +1467,9 @@
                 const deleteForm = document.getElementById('form-eliminar-llamado');
                 const editTemplate = editForm?.dataset.actionTemplate || '';
                 const deleteTemplate = deleteForm?.dataset.actionTemplate || '';
+                const createDocInput = document.getElementById('create-documento');
+                const createLookupBtn = document.querySelector('[data-lookup-btn="create"]');
+                const createLookupStatus = document.getElementById('create-lookup-status');
 
                 let currentViewData = null;
 
@@ -1483,6 +1506,62 @@
                     const element = document.getElementById(id);
                     if (element) element.value = value ?? '';
                 };
+
+                const lookupEmpleado = async () => {
+                    const documento = (createDocInput?.value || '').trim();
+                    if (!documento) {
+                        if (createLookupStatus) {
+                            createLookupStatus.textContent = 'Ingresa el documento del trabajador.';
+                            createLookupStatus.style.color = '#b91c1c';
+                        }
+                        createDocInput?.focus();
+                        return;
+                    }
+
+                    if (createLookupStatus) {
+                        createLookupStatus.textContent = 'Buscando trabajador...';
+                        createLookupStatus.style.color = '';
+                    }
+                    if (createLookupBtn) {
+                        createLookupBtn.disabled = true;
+                        createLookupBtn.textContent = 'Buscando...';
+                    }
+
+                    try {
+                        const response = await fetch(`/buscar-empleado/${encodeURIComponent(documento)}`);
+                        if (!response.ok) {
+                            throw new Error(`HTTP ${response.status}`);
+                        }
+
+                        const data = await response.json();
+                        if (data.status === 'found' && data.empleado) {
+                            setValue('create-codigo', data.empleado.numero_contrato || '0');
+                            setValue('create-documento', data.empleado.codigo || documento);
+                            setValue('create-trabajador', data.empleado.nombre || '');
+                            setValue('create-labor', data.empleado.labor || '');
+                            if (createLookupStatus) {
+                                createLookupStatus.textContent = `Trabajador encontrado: ${data.empleado.nombre}`;
+                                createLookupStatus.style.color = '#15803d';
+                            }
+                        } else if (createLookupStatus) {
+                            createLookupStatus.textContent = 'No existe un empleado con ese documento. Regístralo primero en Empleados.';
+                            createLookupStatus.style.color = '#b91c1c';
+                        }
+                    } catch (error) {
+                        if (createLookupStatus) {
+                            createLookupStatus.textContent = 'No se pudo consultar el empleado.';
+                            createLookupStatus.style.color = '#b91c1c';
+                        }
+                    } finally {
+                        if (createLookupBtn) {
+                            createLookupBtn.disabled = false;
+                            createLookupBtn.textContent = 'Buscar';
+                        }
+                    }
+                };
+
+                createDocInput?.addEventListener('change', lookupEmpleado);
+                createLookupBtn?.addEventListener('click', lookupEmpleado);
 
                 const formatDate = (value) => {
                     if (!value) return '—';
