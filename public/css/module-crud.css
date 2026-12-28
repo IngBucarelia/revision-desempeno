@@ -1911,6 +1911,81 @@ dialog.corp-dialog [hidden] {
     overflow-wrap: anywhere;
 }
 
+.contract-date-display {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.contract-date-edit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.65rem;
+    height: 1.65rem;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: 6px;
+    color: var(--corp-emerald-800);
+    background: transparent;
+    cursor: pointer;
+}
+
+.contract-date-edit:hover,
+.contract-date-edit:focus-visible {
+    background: rgba(20, 72, 34, 0.1);
+}
+
+.contract-date-edit svg {
+    width: 100%;
+    height: 100%;
+}
+
+.contract-date-editor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    width: 100%;
+    margin-top: 0.25rem;
+}
+
+.contract-date-editor[hidden],
+.contract-date-feedback[hidden] {
+    display: none;
+}
+
+.contract-date-editor input {
+    min-height: 2rem;
+    padding: 0.25rem 0.45rem;
+    border: 1px solid rgba(20, 72, 34, 0.2);
+    border-radius: 6px;
+    color: var(--corp-text);
+    background: #fff;
+    font: inherit;
+}
+
+.contract-date-editor .corp-btn {
+    min-height: 2rem;
+    padding: 0.25rem 0.55rem;
+    font-size: 0.78rem;
+}
+
+.contract-date-error {
+    flex-basis: 100%;
+    color: #a12b20;
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+
+.contract-date-feedback {
+    flex-basis: 100%;
+    color: var(--corp-emerald-800);
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+
 /* Bloques desplegables y utilidades de la ficha de revisión */
 .corp-details {
     padding: 0.9rem 1rem;

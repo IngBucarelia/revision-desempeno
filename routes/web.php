@@ -434,6 +434,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/revision_desempeno', [RevisionDesempenoController::class, 'store'])->name('revision_desempeno.store');
     // Mostrar una sola revisión (opcional)
     Route::get('/revision_desempeno/{id}', [RevisionDesempenoController::class, 'detalleRevision'])->name('revision_desempeno.show');
+    Route::patch('/revision_desempeno/{revision}/contract-date', [RevisionDesempenoController::class, 'updateContractDate'])->name('revision_desempeno.update-contract-date');
     // Mostrar formulario de edición
     Route::get('/revision_desempeno/{id}/edit', [RevisionDesempenoController::class, 'edit'])->name('revision_desempeno.edit');
     // Actualizar una revisión

@@ -24,6 +24,7 @@ class Empleado extends Model
         'telefono',
         'estado_civil',
         'fecha_terminacion',
+        'fecha_terminacion_manual',
         'id_jefe'
     ];
 
@@ -43,6 +44,10 @@ class Empleado extends Model
 
     public function fechaTerminacionVigente(): ?Carbon
     {
+        if (! empty($this->fecha_terminacion_manual)) {
+            return Carbon::parse($this->fecha_terminacion_manual);
+        }
+
         $fechaBase = null;
 
         if (! empty($this->fecha_terminacion)) {

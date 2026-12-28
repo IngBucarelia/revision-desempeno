@@ -31,6 +31,7 @@ class RevisionDesempenoController extends Controller
         $user = Auth::user();
         $roleId = (int) ($user->role_id ?? 0);
         $userId = (int) ($user->id ?? 0);
+        $canEditContractDates = in_array($roleId, [1, 2, 12], true);
 
         $allowedRoles = [1, 2, 3, 4, 5, 7, 9, 10, 11, 12, 13];
         abort_unless(in_array($roleId, $allowedRoles, true), 403);
@@ -346,6 +347,7 @@ class RevisionDesempenoController extends Controller
             'allowedStages',
             'canSeeAll',
             'canSeeTerminadas',
+            'canEditContractDates',
             'canCreate',
             'canMovements',
             'search',
@@ -912,6 +914,43 @@ class RevisionDesempenoController extends Controller
         $rolesPermitidos = $soloAdmin ? [1] : [1, 12];
 
         abort_unless(in_array($roleId, $rolesPermitidos, true), 403);
+    }
+
+    public function updateContractDate(Request $request, RevisionDesempeno $revision)
+    {
+        $roleId = (int) (Auth::user()->role_id ?? 0);
+        abort_unless(in_array($roleId, [1, 2, 12], true), 403);
+
+        $validated = $request->validate([
+            'field' => ['required', 'in:fecha_ingreso,fecha_terminacion'],
+            'date' => ['required', 'date_format:Y-m-d'],
+        ]);
+
+        $empleado = Empleado::where('codigo', $revision->cedula)->firstOrFail();
+        $fecha = $validated['date'];
+
+        DB::transaction(function () use ($validated, $fecha, $empleado, $revision) {
+            if ($validated['field'] === 'fecha_ingreso') {
+                $empleado->fecha_ingreso = $fecha;
+                $revision->fecha_ingreso = $fecha;
+                $revision->save();
+            } else {
+                $empleado->fecha_terminacion = $fecha;
+                $empleado->fecha_terminacion_manual = $fecha;
+                $revision->fecha_vencimiento = $fecha;
+                $revision->save();
+            }
+
+            $empleado->save();
+        });
+
+        $fechaTerminacion = $empleado->fechaTerminacionVigente()?->toDateString();
+
+        return response()->json([
+            'fecha_ingreso' => $empleado->fecha_ingreso,
+            'fecha_terminacion' => $fechaTerminacion,
+            'fecha_vencimiento' => $fechaTerminacion,
+        ]);
     }
 
     private function autorizarCreacion(): void

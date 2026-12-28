@@ -974,6 +974,7 @@
             'currentUserSignatureUrl' => auth()->user()->firma
                 ? asset(auth()->user()->firma)
                 : null,
+            'contractDateUpdateUrl' => route('revision_desempeno.update-contract-date', ['revision' => '__REVISION__']),
             'autoOpen' => $autoOpenStage !== '' && $autoOpenRecord
                 ? [
                     'stage' => $autoOpenStage,

@@ -14,6 +14,7 @@
     const currentUserName = String(config.currentUserName || '');
     const currentUserSignature = String(config.currentUserSignature || '');
     const currentUserSignatureUrl = String(config.currentUserSignatureUrl || '');
+    const contractDateUpdateUrl = String(config.contractDateUpdateUrl || '');
     const autoOpen = config.autoOpen || null;
 
     const stageConfig = {
@@ -713,8 +714,44 @@
     const viewEditButton = document.getElementById('view-revision-edit');
     let currentViewRecord = null;
     let currentEditStage = '';
+    const resetContractDateEditors = () => {
+        viewDialog?.querySelectorAll('[data-contract-date-editor]').forEach((form) => {
+            form.hidden = true;
+            form.querySelector('.contract-date-error').textContent = '';
+        });
+        viewDialog?.querySelectorAll('[data-contract-date-feedback]').forEach((feedback) => {
+            feedback.hidden = true;
+            feedback.textContent = '';
+        });
+    };
 
     document.addEventListener('click', (event) => {
+        const editContractDate = event.target.closest('[data-edit-contract-date]');
+        if (editContractDate && currentViewRecord) {
+            const field = editContractDate.dataset.editContractDate;
+            const editor = viewDialog?.querySelector(`[data-contract-date-editor="${field}"]`);
+            const input = editor?.querySelector('[data-contract-date-input]');
+
+            resetContractDateEditors();
+
+            if (editor && input) {
+                input.value = currentViewRecord[field] || '';
+                editor.hidden = false;
+                input.focus();
+            }
+            return;
+        }
+
+        const cancelContractDate = event.target.closest('[data-cancel-contract-date]');
+        if (cancelContractDate) {
+            const editor = cancelContractDate.closest('[data-contract-date-editor]');
+            if (editor) {
+                editor.hidden = true;
+                editor.querySelector('.contract-date-error').textContent = '';
+            }
+            return;
+        }
+
         const viewOtrosiButton = event.target.closest('[data-view-revision-otrosi]');
         if (viewOtrosiButton) {
             const record = parseRecord(viewOtrosiButton);
@@ -748,6 +785,7 @@
 
         const viewButton = event.target.closest('[data-view-revision]');
         if (viewButton) {
+            resetContractDateEditors();
             currentViewRecord = parseRecord(viewButton);
             currentEditStage = viewButton.dataset.editStage || '';
             fillView(currentViewRecord);
@@ -775,6 +813,89 @@
         const editButton = event.target.closest('[data-edit-revision]');
         if (editButton) {
             fillEdit(editButton.dataset.stage || '', parseRecord(editButton));
+        }
+    });
+
+    document.addEventListener('submit', async (event) => {
+        const editor = event.target.closest('[data-contract-date-editor]');
+        if (!editor) {
+            return;
+        }
+
+        event.preventDefault();
+        const field = editor.dataset.contractDateEditor;
+        const record = currentViewRecord;
+        const input = editor.querySelector('[data-contract-date-input]');
+        const error = editor.querySelector('.contract-date-error');
+        const saveButton = editor.querySelector('button[type="submit"]');
+        const feedback = editor.parentElement.querySelector('[data-contract-date-feedback]');
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+
+        if (!record || !contractDateUpdateUrl || !csrfToken || !input?.value) {
+            error.textContent = 'No fue posible preparar la actualización de la fecha.';
+            return;
+        }
+
+        error.textContent = '';
+        if (feedback) {
+            feedback.hidden = true;
+            feedback.textContent = '';
+        }
+        saveButton.disabled = true;
+
+        try {
+            const response = await fetch(
+                contractDateUpdateUrl.replace('__REVISION__', encodeURIComponent(record.id)),
+                {
+                    method: 'PATCH',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({ field, date: input.value }),
+                }
+            );
+            const result = await response.json();
+
+            if (!response.ok) {
+                error.textContent = result.errors?.date?.[0]
+                    || result.errors?.field?.[0]
+                    || result.message
+                    || 'No fue posible guardar la fecha.';
+                return;
+            }
+
+            record.fecha_ingreso = result.fecha_ingreso;
+            record.fecha_terminacion = result.fecha_terminacion;
+            record.fecha_vencimiento = result.fecha_vencimiento;
+            document.querySelectorAll('[data-view-revision][data-record]').forEach((button) => {
+                const buttonRecord = parseRecord(button);
+                if (String(buttonRecord.cedula) === String(record.cedula)) {
+                    button.dataset.record = JSON.stringify({
+                        ...buttonRecord,
+                        fecha_ingreso: result.fecha_ingreso,
+                        fecha_terminacion: result.fecha_terminacion,
+                        fecha_vencimiento: result.fecha_vencimiento,
+                    });
+                }
+            });
+
+            if (currentViewRecord === record) {
+                setText('view-revision-fecha-ingreso', formatDate(result.fecha_ingreso));
+                setText('view-revision-fecha-terminacion', formatDate(result.fecha_terminacion));
+                setText('view-revision-fecha-vencimiento', formatDate(result.fecha_vencimiento));
+
+                editor.hidden = true;
+                if (feedback) {
+                    feedback.textContent = 'Fecha actualizada.';
+                    feedback.hidden = false;
+                }
+            }
+        } catch {
+            error.textContent = 'No fue posible guardar la fecha. Intenta nuevamente.';
+        } finally {
+            saveButton.disabled = false;
         }
     });
 

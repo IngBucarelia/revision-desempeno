@@ -38,11 +38,45 @@
                     </div>
                     <div class="profile-fact-item">
                         <dt>Fecha ingreso</dt>
-                        <dd id="view-revision-fecha-ingreso" class="table-mono">—</dd>
+                        <dd class="table-mono contract-date-display">
+                            <span id="view-revision-fecha-ingreso">—</span>
+                            @if ($canEditContractDates)
+                                <button type="button" class="contract-date-edit" data-edit-contract-date="fecha_ingreso" title="Editar fecha" aria-label="Editar fecha de ingreso">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M12 20h9" />
+                                        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                                    </svg>
+                                </button>
+                                <form class="contract-date-editor" data-contract-date-editor="fecha_ingreso" hidden>
+                                    <input type="date" data-contract-date-input aria-label="Nueva fecha de ingreso" required>
+                                    <button type="submit" class="corp-btn corp-btn--primary">Guardar</button>
+                                    <button type="button" class="corp-btn corp-btn--secondary" data-cancel-contract-date>Cancelar</button>
+                                    <span class="contract-date-error" role="alert" aria-live="polite"></span>
+                                </form>
+                                <span class="contract-date-feedback" data-contract-date-feedback aria-live="polite" hidden></span>
+                            @endif
+                        </dd>
                     </div>
                     <div class="profile-fact-item">
                         <dt>Terminación del contrato</dt>
-                        <dd id="view-revision-fecha-terminacion" class="table-mono">—</dd>
+                        <dd class="table-mono contract-date-display">
+                            <span id="view-revision-fecha-terminacion">—</span>
+                            @if ($canEditContractDates)
+                                <button type="button" class="contract-date-edit" data-edit-contract-date="fecha_terminacion" title="Editar fecha" aria-label="Editar fecha de terminación del contrato">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M12 20h9" />
+                                        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                                    </svg>
+                                </button>
+                                <form class="contract-date-editor" data-contract-date-editor="fecha_terminacion" hidden>
+                                    <input type="date" data-contract-date-input aria-label="Nueva fecha de terminación del contrato" required>
+                                    <button type="submit" class="corp-btn corp-btn--primary">Guardar</button>
+                                    <button type="button" class="corp-btn corp-btn--secondary" data-cancel-contract-date>Cancelar</button>
+                                    <span class="contract-date-error" role="alert" aria-live="polite"></span>
+                                </form>
+                                <span class="contract-date-feedback" data-contract-date-feedback aria-live="polite" hidden></span>
+                            @endif
+                        </dd>
                     </div>
                     <div class="profile-fact-item">
                         <dt>Prórrogas</dt>
